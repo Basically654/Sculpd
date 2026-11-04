@@ -73,3 +73,9 @@ img, svg, video, canvas, audio, iframe, embed, object {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Utility for iOS Safe Area (iPhone 15+ Dynamic Island and Notch top offset) */
+.pt-safe-top {
+  padding-top: 0.75rem;
+  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+}

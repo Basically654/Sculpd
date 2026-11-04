@@ -113,7 +113,12 @@ export default function UserBar() {
   const theme = BADGE_COLOR_MAP[activeUser.avatarColor] || BADGE_COLOR_MAP.emerald;
 
   return (
-    <div className="w-full max-w-full flex items-center justify-between pb-3 mb-2 border-b border-stone-200/80 gap-1.5 sm:gap-2 overflow-hidden">
+    <div
+      className="w-full max-w-full flex items-center justify-between pt-safe-top pb-3 mb-2 border-b border-stone-200/80 gap-1.5 sm:gap-2 overflow-hidden"
+      style={{
+        paddingTop: "max(0.75rem, env(safe-area-inset-top, 0px))",
+      }}
+    >
       <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 overflow-hidden">
         <button
           type="button"
