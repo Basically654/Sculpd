@@ -2,7 +2,6 @@
 "use client";
 
 import React, { useState, useMemo } from "react";
-import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
 import {
   getCalendarMonthData,
@@ -11,10 +10,13 @@ import {
   CalendarDay,
   DayWorkoutSummary,
 } from "@/lib/calendar/calendar-service";
+import { deleteWorkoutSession } from "@/lib/db/workout-repository";
+import DeleteWorkoutModal from "@/components/history/DeleteWorkoutModal";
 import EditSessionDateModal from "./EditSessionDateModal";
 import BackfillWorkoutModal from "./BackfillWorkoutModal";
 import SkipConfirmationModal from "./SkipConfirmationModal";
 import LogAlternativeModal from "./LogAlternativeModal";
+import SwipeableWorkoutCard from "./SwipeableWorkoutCard";
 import { cancelWorkoutSkip, isPlannedWorkoutDay } from "@/lib/accountability/accountability-service";
 
 interface WorkoutCalendarProps {
@@ -36,6 +38,8 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
     startedAt: string;
     completedAt?: string | null;
   } | null>(null);
+  const [swipedSessionId, setSwipedSessionId] = useState<string | null>(null);
+  const [sessionToDelete, setSessionToDelete] = useState<DayWorkoutSummary | null>(null);
   const [isBackfillModalOpen, setIsBackfillModalOpen] = useState<boolean>(false);
   const [isSkipModalOpen, setIsSkipModalOpen] = useState<boolean>(false);
   const [isAlternativeModalOpen, setIsAlternativeModalOpen] = useState<boolean>(false);
@@ -62,6 +66,7 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
 
   // Navigation handlers
   const handlePrevMonth = () => {
+    setSwipedSessionId(null);
     if (currentMonth === 0) {
       setCurrentMonth(11);
       setCurrentYear((y) => y - 1);
@@ -71,6 +76,7 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
   };
 
   const handleNextMonth = () => {
+    setSwipedSessionId(null);
     if (currentMonth === 11) {
       setCurrentMonth(0);
       setCurrentYear((y) => y + 1);
@@ -80,6 +86,7 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
   };
 
   const handleJumpToToday = () => {
+    setSwipedSessionId(null);
     setCurrentYear(now.getFullYear());
     setCurrentMonth(now.getMonth());
     setSelectedDateKey(todayKey);
@@ -197,7 +204,10 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
               <button
                 key={day.dateKey}
                 type="button"
-                onClick={() => setSelectedDateKey(day.dateKey)}
+                onClick={() => {
+                  setSwipedSessionId(null);
+                  setSelectedDateKey(day.dateKey);
+                }}
                 className={`min-h-[48px] rounded-2xl p-1 flex flex-col items-center justify-between transition-all cursor-pointer select-none active:scale-95 ${
                   isSelected
                     ? "bg-zinc-900 text-white shadow-sm ring-2 ring-zinc-900"
@@ -437,81 +447,27 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
             ))}
 
             {selectedDaySessions.map((session: DayWorkoutSummary) => (
-              <div
+              <SwipeableWorkoutCard
                 key={session.sessionId}
-                className="p-3.5 rounded-2xl bg-stone-50/70 border border-stone-200/80 space-y-2"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-sm font-bold text-zinc-900">
-                        {session.routineName}
-                      </h4>
-                      {session.status === "completed" ? (
-                        <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
-                          Completed
-                        </span>
-                      ) : (
-                        <span className="text-[9px] font-mono font-bold uppercase px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 animate-pulse">
-                          In Progress
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs font-mono text-stone-500 mt-0.5">
-                      {session.formattedTime} • {session.formattedDuration}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    {session.prCount > 0 && (
-                      <span className="text-[10px] font-mono font-bold bg-amber-50 text-amber-900 border border-amber-200 px-1.5 py-0.5 rounded">
-                        {session.prCount} PR{session.prCount === 1 ? "" : "s"}
-                      </span>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingSession({
-                          id: session.sessionId,
-                          routineName: session.routineName,
-                          startedAt: session.startedAt,
-                          completedAt: session.completedAt,
-                        })
-                      }
-                      className="text-xs font-mono text-stone-500 hover:text-zinc-900 p-1 rounded-lg hover:bg-stone-200 transition-colors cursor-pointer"
-                      title="Correct or change session date"
-                    >
-                      ✏️ Edit Date
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between text-xs font-mono text-stone-600 pt-1 border-t border-stone-200/50">
-                  <span>
-                    {session.totalSets} set{session.totalSets === 1 ? "" : "s"} •{" "}
-                    {session.formattedVolume}
-                  </span>
-
-                  {session.status === "completed" ? (
-                    <Link
-                      href={`/history/${session.sessionId}`}
-                      className="text-xs font-bold text-zinc-900 hover:underline inline-flex items-center gap-1"
-                    >
-                      <span>View Record</span>
-                      <span>→</span>
-                    </Link>
-                  ) : (
-                    <Link
-                      href={`/workout/${session.routineId}`}
-                      className="text-xs font-bold text-amber-900 hover:underline inline-flex items-center gap-1"
-                    >
-                      <span>Resume</span>
-                      <span>→</span>
-                    </Link>
-                  )}
-                </div>
-              </div>
+                session={session}
+                isOpen={swipedSessionId === session.sessionId}
+                onOpenChange={(open) =>
+                  setSwipedSessionId(open ? session.sessionId : null)
+                }
+                onRequestDelete={(targetSession) => {
+                  setSwipedSessionId(targetSession.sessionId);
+                  setSessionToDelete(targetSession);
+                }}
+                onEditDate={(targetSession) => {
+                  setSwipedSessionId(null);
+                  setEditingSession({
+                    id: targetSession.sessionId,
+                    routineName: targetSession.routineName,
+                    startedAt: targetSession.startedAt,
+                    completedAt: targetSession.completedAt,
+                  });
+                }}
+              />
             ))}
           </div>
         ) : (
@@ -589,6 +545,28 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
           initialDateKey={selectedDateKey <= todayKey ? selectedDateKey : todayKey}
           onClose={() => setIsAlternativeModalOpen(false)}
           onSuccess={() => setIsAlternativeModalOpen(false)}
+        />
+      )}
+
+      {/* Delete Workout Confirmation Modal */}
+      {sessionToDelete && (
+        <DeleteWorkoutModal
+          isOpen={Boolean(sessionToDelete)}
+          workoutName={sessionToDelete.routineName}
+          formattedDate={formatCalendarDate(
+            getLocalDateKey(sessionToDelete.startedAt),
+            "medium"
+          )}
+          formattedDuration={sessionToDelete.formattedDuration}
+          totalSets={sessionToDelete.totalSets}
+          formattedVolume={sessionToDelete.formattedVolume}
+          onClose={() => {
+            setSessionToDelete(null);
+            setSwipedSessionId(null);
+          }}
+          onConfirm={async () => {
+            await deleteWorkoutSession(userId, sessionToDelete.sessionId);
+          }}
         />
       )}
     </div>
