@@ -150,7 +150,7 @@ export interface OverallPRHistoryEntry {
   shortDate: string; // "Sep 21"
   timestamp: number;
   isBodyweight: boolean;
-  prType: "weight" | "reps" | "1rm";
+  prType: "weight" | "reps" | "1rm" | "duration";
   badgeText: string;
   setSummary: string;
   effectiveLoad: number;
@@ -203,8 +203,14 @@ export function formatVolume(vol: number): string {
 /**
  * Generates an ISO week key (e.g. "2026-W38") and week start date.
  */
-function getWeekInfo(date: Date): { weekKey: string; weekStart: Date; weekLabel: string } {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+function getWeekInfo(date: Date): {
+  weekKey: string;
+  weekStart: Date;
+  weekLabel: string;
+} {
+  const d = new Date(
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()),
+  );
   // Day of week: 0 = Sun, 1 = Mon, ..., 6 = Sat
   const day = d.getUTCDay();
   // Set to Monday of this week
@@ -215,7 +221,9 @@ function getWeekInfo(date: Date): { weekKey: string; weekStart: Date; weekLabel:
   const year = monday.getUTCFullYear();
   // Calculate ISO week number
   const firstJan = new Date(Date.UTC(year, 0, 1));
-  const daysSinceFirstJan = Math.floor((monday.getTime() - firstJan.getTime()) / 86400000);
+  const daysSinceFirstJan = Math.floor(
+    (monday.getTime() - firstJan.getTime()) / 86400000,
+  );
   const weekNum = Math.ceil((daysSinceFirstJan + firstJan.getUTCDay() + 1) / 7);
 
   const weekKey = `${year}-W${String(weekNum).padStart(2, "0")}`;
@@ -233,7 +241,7 @@ function getWeekInfo(date: Date): { weekKey: string; weekStart: Date; weekLabel:
  * Sorted by most recently trained first.
  */
 export async function getAnalyticsExercises(
-  userId: string
+  userId: string,
 ): Promise<AnalyticsExerciseOption[]> {
   assertUserId(userId);
 
@@ -242,7 +250,9 @@ export async function getAnalyticsExercises(
 
   const completedSessionIds = new Set(completedSessions.map((s) => s.id));
   const allUserSets = await db.sets.where("userId").equals(userId).toArray();
-  const validSets = allUserSets.filter((s) => completedSessionIds.has(s.workoutSessionId));
+  const validSets = allUserSets.filter((s) =>
+    completedSessionIds.has(s.workoutSessionId),
+  );
 
   if (validSets.length === 0) return [];
 
@@ -295,7 +305,8 @@ export async function getAnalyticsExercises(
 
     // Sort sets descending by createdAt to find most recent date
     const sortedSets = [...sets].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      (a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
     const lastTrainedAt = sortedSets[0]?.createdAt;
 
@@ -309,7 +320,9 @@ export async function getAnalyticsExercises(
       totalSets: sets.length,
       totalSessions: distinctSessions.size,
       lastTrainedAt,
-      formattedLastTrained: lastTrainedAt ? formatMediumDate(lastTrainedAt) : undefined,
+      formattedLastTrained: lastTrainedAt
+        ? formatMediumDate(lastTrainedAt)
+        : undefined,
     });
   }
 
@@ -326,7 +339,7 @@ export async function getAnalyticsExercises(
  */
 export async function getExerciseProgression(
   userId: string,
-  exerciseId: string
+  exerciseId: string,
 ): Promise<ExerciseProgressionData | null> {
   assertUserId(userId);
   if (!exerciseId) return null;
@@ -345,14 +358,18 @@ export async function getExerciseProgression(
     .toArray();
 
   // Filter strictly to sets in completed sessions
-  const validSets = rawSets.filter((s) => completedSessionMap.has(s.workoutSessionId));
+  const validSets = rawSets.filter((s) =>
+    completedSessionMap.has(s.workoutSessionId),
+  );
   if (validSets.length === 0) return null;
 
   // Resolve exercise metadata
   const dbEx = await db.exercises.get(exerciseId);
   let snapshotEx: WorkoutSessionExerciseSnapshot | undefined;
   for (const s of completedSessions) {
-    const found = s.exerciseSnapshots?.find((snap) => snap.exerciseId === exerciseId);
+    const found = s.exerciseSnapshots?.find(
+      (snap) => snap.exerciseId === exerciseId,
+    );
     if (found) {
       snapshotEx = found;
       break;
@@ -391,7 +408,9 @@ export async function getExerciseProgression(
     // Order sets chronologically within session
     const sortedSets = [...sets].sort((a, b) => a.setNumber - b.setNumber);
 
-    const sessionTime = new Date(session.completedAt || session.startedAt).getTime();
+    const sessionTime = new Date(
+      session.completedAt || session.startedAt,
+    ).getTime();
     const rawDate = session.completedAt || session.startedAt;
     const date = formatShortDate(rawDate);
     const fullDate = formatMediumDate(rawDate);
@@ -421,7 +440,9 @@ export async function getExerciseProgression(
       if (
         currentEff > topEff ||
         (currentEff === topEff && s.reps > topSet.reps) ||
-        (currentEff === topEff && s.reps === topSet.reps && currentE1RM > topE1RM)
+        (currentEff === topEff &&
+          s.reps === topSet.reps &&
+          currentE1RM > topE1RM)
       ) {
         topSet = s;
         topE1RM = currentE1RM;
@@ -455,9 +476,15 @@ export async function getExerciseProgression(
   historyPoints.sort((a, b) => a.timestamp - b.timestamp);
 
   // Find all-time metrics across all valid sets
-  let bestWeightSet: { set: WorkoutSet; session: ExerciseHistoryPoint } | null = null;
-  let bestRepsSet: { set: WorkoutSet; session: ExerciseHistoryPoint } | null = null;
-  let bestE1RMSet: { set: WorkoutSet; session: ExerciseHistoryPoint; e1rm: number } | null = null;
+  let bestWeightSet: { set: WorkoutSet; session: ExerciseHistoryPoint } | null =
+    null;
+  let bestRepsSet: { set: WorkoutSet; session: ExerciseHistoryPoint } | null =
+    null;
+  let bestE1RMSet: {
+    set: WorkoutSet;
+    session: ExerciseHistoryPoint;
+    e1rm: number;
+  } | null = null;
 
   for (const hp of historyPoints) {
     for (const set of hp.sets) {
@@ -471,7 +498,8 @@ export async function getExerciseProgression(
       if (
         !bestWeightSet ||
         effLoad > getEffectiveLoad(bestWeightSet.set) ||
-        (effLoad === getEffectiveLoad(bestWeightSet.set) && set.reps > bestWeightSet.set.reps)
+        (effLoad === getEffectiveLoad(bestWeightSet.set) &&
+          set.reps > bestWeightSet.set.reps)
       ) {
         bestWeightSet = { set, session: hp };
       }
@@ -480,7 +508,8 @@ export async function getExerciseProgression(
       if (
         !bestRepsSet ||
         set.reps > bestRepsSet.set.reps ||
-        (set.reps === bestRepsSet.set.reps && effLoad > getEffectiveLoad(bestRepsSet.set))
+        (set.reps === bestRepsSet.set.reps &&
+          effLoad > getEffectiveLoad(bestRepsSet.set))
       ) {
         bestRepsSet = { set, session: hp };
       }
@@ -568,7 +597,7 @@ export async function getExerciseProgression(
  * Strictly avoids gamified streaks, arbitrary scores, or fitness ratings.
  */
 export async function getWorkoutConsistency(
-  userId: string
+  userId: string,
 ): Promise<WorkoutConsistencyData> {
   assertUserId(userId);
 
@@ -594,12 +623,21 @@ export async function getWorkoutConsistency(
   // Current calendar week (Monday 00:00:00 local time)
   const currentWeekStart = new Date(now);
   const currentDay = currentWeekStart.getDay(); // 0 = Sun
-  const diffToMonday = currentWeekStart.getDate() - currentDay + (currentDay === 0 ? -6 : 1);
+  const diffToMonday =
+    currentWeekStart.getDate() - currentDay + (currentDay === 0 ? -6 : 1);
   currentWeekStart.setDate(diffToMonday);
   currentWeekStart.setHours(0, 0, 0, 0);
 
   // Current calendar month (1st 00:00:00 local time)
-  const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+  const currentMonthStart = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    1,
+    0,
+    0,
+    0,
+    0,
+  );
 
   // Rolling 30 days
   const thirtyDaysAgo = now.getTime() - 30 * 86400000;
@@ -623,24 +661,39 @@ export async function getWorkoutConsistency(
 
   // Calculate average workouts per week from the first completed workout to now
   const oldestSession = completedSessions[completedSessions.length - 1];
-  const firstWorkoutTime = new Date(oldestSession.completedAt || oldestSession.startedAt).getTime();
+  const firstWorkoutTime = new Date(
+    oldestSession.completedAt || oldestSession.startedAt,
+  ).getTime();
   const totalElapsedMs = Math.max(0, now.getTime() - firstWorkoutTime);
   const weeksElapsed = Math.max(1, totalElapsedMs / (7 * 86400000));
-  const averageWorkoutsPerWeek = Math.round((totalCompletedWorkouts / weeksElapsed) * 10) / 10;
+  const averageWorkoutsPerWeek =
+    Math.round((totalCompletedWorkouts / weeksElapsed) * 10) / 10;
 
   // Days since last workout
   const latestSession = completedSessions[0];
-  const lastWorkoutTime = new Date(latestSession.completedAt || latestSession.startedAt).getTime();
-  const daysSinceLastWorkout = Math.max(0, Math.floor((now.getTime() - lastWorkoutTime) / 86400000));
+  const lastWorkoutTime = new Date(
+    latestSession.completedAt || latestSession.startedAt,
+  ).getTime();
+  const daysSinceLastWorkout = Math.max(
+    0,
+    Math.floor((now.getTime() - lastWorkoutTime) / 86400000),
+  );
   const lastWorkoutDate = latestSession.completedAt || latestSession.startedAt;
   const formattedLastWorkoutDate = formatMediumDate(lastWorkoutDate);
 
   // Build weekly frequency histogram for the last 10 weeks
-  const weekMap = new Map<string, { weekLabel: string; count: number; orderTime: number }>();
+  const weekMap = new Map<
+    string,
+    { weekLabel: string; count: number; orderTime: number }
+  >();
   for (let i = 9; i >= 0; i--) {
     const targetDate = new Date(now.getTime() - i * 7 * 86400000);
     const { weekKey, weekStart, weekLabel } = getWeekInfo(targetDate);
-    weekMap.set(weekKey, { weekLabel, count: 0, orderTime: weekStart.getTime() });
+    weekMap.set(weekKey, {
+      weekLabel,
+      count: 0,
+      orderTime: weekStart.getTime(),
+    });
   }
 
   for (const s of completedSessions) {
@@ -676,7 +729,9 @@ export async function getWorkoutConsistency(
 /**
  * Calculates volume metrics and historical trends across completed workouts.
  */
-export async function getVolumeTrends(userId: string): Promise<VolumeTrendData> {
+export async function getVolumeTrends(
+  userId: string,
+): Promise<VolumeTrendData> {
   assertUserId(userId);
 
   const completedSessions = await getCompletedWorkoutSessions(userId);
@@ -692,7 +747,10 @@ export async function getVolumeTrends(userId: string): Promise<VolumeTrendData> 
   }
 
   const workoutVolumePoints: WorkoutVolumePoint[] = [];
-  const weekVolumeMap = new Map<string, { weekLabel: string; volume: number; count: number; orderTime: number }>();
+  const weekVolumeMap = new Map<
+    string,
+    { weekLabel: string; volume: number; count: number; orderTime: number }
+  >();
   let allTimeTotalVolume = 0;
 
   // Process sessions chronologically (oldest to newest)
@@ -745,7 +803,9 @@ export async function getVolumeTrends(userId: string): Promise<VolumeTrendData> 
     weekVolumeMap.set(weekKey, weekEntry);
   }
 
-  const weeklyVolumePoints: WeeklyVolumePoint[] = Array.from(weekVolumeMap.entries())
+  const weeklyVolumePoints: WeeklyVolumePoint[] = Array.from(
+    weekVolumeMap.entries(),
+  )
     .sort((a, b) => a[1].orderTime - b[1].orderTime)
     .map(([weekKey, data]) => ({
       weekKey,
@@ -775,7 +835,7 @@ export async function getVolumeTrends(userId: string): Promise<VolumeTrendData> 
  */
 export async function getAllPRHistory(
   userId: string,
-  exerciseIdFilter?: string
+  exerciseIdFilter?: string,
 ): Promise<OverallPRHistoryEntry[]> {
   assertUserId(userId);
 
@@ -807,9 +867,13 @@ export async function getAllPRHistory(
 
   for (const session of chronologicalSessions) {
     const sessionSets = setsBySession.get(session.id) || [];
-    const sortedSets = [...sessionSets].sort((a, b) => a.setNumber - b.setNumber);
+    const sortedSets = [...sessionSets].sort(
+      (a, b) => a.setNumber - b.setNumber,
+    );
 
-    const distinctExerciseIds = Array.from(new Set(sortedSets.map((s) => s.exerciseId)));
+    const distinctExerciseIds = Array.from(
+      new Set(sortedSets.map((s) => s.exerciseId)),
+    );
 
     for (const exId of distinctExerciseIds) {
       // Optional filter
@@ -819,15 +883,21 @@ export async function getAllPRHistory(
       const priorSets = runningSetsByExercise.get(exId) || [];
 
       // Exercise name resolution
-      const snapName = session.exerciseSnapshots?.find((s) => s.exerciseId === exId)?.name;
+      const snapName = session.exerciseSnapshots?.find(
+        (s) => s.exerciseId === exId,
+      )?.name;
       const exName = snapName || exerciseNameMap.get(exId) || "Exercise";
 
       const isBW =
         session.exerciseSnapshots?.some(
-          (s) => s.exerciseId === exId && s.loadType === "bodyweight"
+          (s) => s.exerciseId === exId && s.loadType === "bodyweight",
         ) ||
-        exSetsInSession.some((s) => typeof s.bodyweight === "number" && s.bodyweight > 0) ||
-        priorSets.some((s) => typeof s.bodyweight === "number" && s.bodyweight > 0);
+        exSetsInSession.some(
+          (s) => typeof s.bodyweight === "number" && s.bodyweight > 0,
+        ) ||
+        priorSets.some(
+          (s) => typeof s.bodyweight === "number" && s.bodyweight > 0,
+        );
 
       const runningPrior = [...priorSets];
 
@@ -843,7 +913,7 @@ export async function getAllPRHistory(
           },
           exName,
           runningPrior,
-          isBW
+          isBW,
         );
 
         if (prResult.isPR) {
@@ -873,7 +943,7 @@ export async function getAllPRHistory(
                     bodyweight: prResult.previous.bodyweight,
                     addedWeight: prResult.previous.addedWeight,
                   },
-                  isBW
+                  isBW,
                 )
               : undefined,
           });
