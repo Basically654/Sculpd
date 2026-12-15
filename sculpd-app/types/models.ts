@@ -4,6 +4,8 @@ export type AvatarColor = "emerald" | "amber" | "violet" | "cyan" | "rose" | "bl
 
 export type ExerciseLoadType = "weighted" | "bodyweight";
 
+export type ExerciseTrackingMode = "reps" | "time";
+
 export interface User {
   id: string; // UUIDv4
   displayName: string;
@@ -31,6 +33,8 @@ export interface Exercise {
   category?: string; // Muscle group: e.g. "Chest", "Back", "Legs", "Shoulders", "Arms", "Core"
   equipment?: string; // e.g. "Barbell", "Dumbbell", "Cable", "Machine", "Bodyweight"
   loadType?: ExerciseLoadType; // "weighted" | "bodyweight"
+  trackingMode?: ExerciseTrackingMode; // "reps" (default) | "time"
+  targetDurationSeconds?: number; // Default duration in whole seconds for timed exercises
   userId?: string | null; // null for standard library, userId for custom user exercises
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
@@ -75,8 +79,10 @@ export interface RoutineExerciseConfig {
   displayOrder: number;
   targetSets: number;
   targetReps: string; // Rep target or rep range, e.g. "5-8" or "8-10"
-  restSeconds: number; // Rest duration in seconds, e.g. 90
+  restSeconds: number; // Rest duration in seconds, e.g. 90 (0+ allowed)
   loadType?: ExerciseLoadType; // "weighted" | "bodyweight"
+  trackingMode?: ExerciseTrackingMode; // "reps" (default) | "time"
+  targetDurationSeconds?: number; // Target hold/work duration in whole seconds when trackingMode === "time"
   notes?: string; // Optional coaching cue or execution notes
   userId?: string; // Foreign key to User.id for user isolation in cloud sync
   createdAt: string; // ISO 8601
@@ -105,6 +111,8 @@ export interface WorkoutSessionExerciseSnapshot {
   targetReps: string;
   restSeconds: number;
   loadType?: ExerciseLoadType;
+  trackingMode?: ExerciseTrackingMode;
+  targetDurationSeconds?: number;
   notes?: string;
 }
 
@@ -130,6 +138,7 @@ export interface WorkoutSet {
   setNumber: number;
   weight: number;
   reps: number;
+  durationSeconds?: number | null; // Actual seconds completed for timed exercises
   rpe: number | null;
   bodyweight?: number | null; // Captured user bodyweight at time of set (for bodyweight exercises)
   addedWeight?: number | null; // Additional load in lbs (e.g. 15 for BW+15, or 0)
@@ -191,6 +200,7 @@ export interface SyncPullResult {
   routineExercises?: RoutineExerciseConfig[];
   workoutSessions: WorkoutSession[];
   sets: WorkoutSet[];
+  fitnessAlternatives?: FitnessAlternative[];
   deletedIds?: Array<{ collection: SyncCollection; id: string }>;
   lastSyncTimestamp: number;
 }

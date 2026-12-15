@@ -510,3 +510,48 @@ export function playRestCompleteChime(): void {
     console.warn("Chime audio playback prevented:", err);
   }
 }
+
+/**
+ * Plays a lightweight Web Audio cue for timed exercise prep ticks ("tick")
+ * and work-interval start ("go") without requiring external audio assets.
+ */
+export function playCountdownCue(kind: "tick" | "go"): void {
+  if (typeof window === "undefined") return;
+
+  if (kind === "go" && "vibrate" in navigator) {
+    try {
+      navigator.vibrate(120);
+    } catch {
+      // Ignore if vibration is unsupported
+    }
+  }
+
+  try {
+    const AudioContextClass =
+      window.AudioContext || (window as any).webkitAudioContext;
+    if (!AudioContextClass) return;
+
+    const ctx = new AudioContextClass();
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(kind === "go" ? 880 : 440, ctx.currentTime);
+
+    const duration = kind === "go" ? 0.22 : 0.08;
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(kind === "go" ? 0.18 : 0.09, ctx.currentTime + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + duration);
+  } catch {
+    // Ignore audio context errors when autoplay/audio is restricted
+  }
+}

@@ -12,12 +12,14 @@ import DominantRestView from "./DominantRestView";
 import PROverlay from "./PROverlay";
 import PostWorkoutView from "./PostWorkoutView";
 import WorkoutPreview from "./WorkoutPreview";
+import TimedExerciseTimer from "./TimedExerciseTimer";
 import {
   requestNotificationPermission,
   ensurePushSubscription,
 } from "@/lib/notifications/rest-notifier";
 import {
   isBodyweightExercise,
+  isTimedExercise,
   formatSetSummary,
   getSetProgressLabel,
   getSetProgressHeadline,
@@ -80,6 +82,9 @@ export default function WorkoutScreen({ routineSlug }: WorkoutScreenProps) {
   });
 
   const isBodyweight = isBodyweightExercise(currentExercise);
+  const isTimed = isTimedExercise(currentExercise);
+  const targetDurationSeconds =
+    currentExercise?.targetDurationSeconds ?? 30;
 
   // Pre-fill inputs with either the last logged set today or the previous session set
   React.useEffect(() => {
@@ -235,6 +240,33 @@ export default function WorkoutScreen({ routineSlug }: WorkoutScreenProps) {
       await logSet(parsedWeight, parsedReps);
     } catch (err: any) {
       setValidationError(err?.message || "Failed to log set.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleLogTimedSet = async (
+    parsedWeight: number,
+    durationSeconds: number
+  ) => {
+    setValidationError(null);
+
+    if (typeof Notification !== "undefined" && Notification.permission === "default") {
+      requestNotificationPermission()
+        .then((perm) => {
+          if (perm === "granted" && sessionToken) {
+            ensurePushSubscription(sessionToken).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }
+
+    try {
+      setIsSubmitting(true);
+      await logSet(parsedWeight, 0, null, durationSeconds);
+    } catch (err: any) {
+      setValidationError(err?.message || "Failed to log timed set.");
+      throw err;
     } finally {
       setIsSubmitting(false);
     }
@@ -408,7 +440,14 @@ export default function WorkoutScreen({ routineSlug }: WorkoutScreenProps) {
 
           <div className="flex items-center gap-2 pt-0.5 flex-wrap font-mono text-xs">
             <span className="font-bold text-zinc-800">
-              Target: {targetSetsCount ? `${targetSetsCount} × ${currentExercise.targetReps}` : `${currentExercise.targetReps} reps`}
+              Target:{" "}
+              {isTimed
+                ? targetSetsCount
+                  ? `${targetSetsCount} × ${targetDurationSeconds}s`
+                  : `${targetDurationSeconds}s`
+                : targetSetsCount
+                ? `${targetSetsCount} × ${currentExercise.targetReps}`
+                : `${currentExercise.targetReps} reps`}
             </span>
             {isBodyweight && (
               <>
@@ -555,8 +594,24 @@ export default function WorkoutScreen({ routineSlug }: WorkoutScreenProps) {
           </div>
         )}
 
-        {/* Rapid Set Logging Bar */}
-        <form onSubmit={handleLogSet} className="pt-2.5 space-y-1.5">
+        {/* Timed Set Timer OR Rapid Rep-Based Set Logging Bar */}
+        {isTimed ? (
+          <TimedExerciseTimer
+            key={`${currentExercise.id}-${currentSetNumber}`}
+            headline={currentSetHeadline}
+            isBodyweight={isBodyweight}
+            initialWeight={weight || "0"}
+            initialDurationSeconds={
+              lastLoggedSet?.durationSeconds ??
+              previousSet?.durationSeconds ??
+              targetDurationSeconds
+            }
+            isSubmitting={isSubmitting}
+            validationError={validationError}
+            onLogTimedSet={handleLogTimedSet}
+          />
+        ) : (
+          <form onSubmit={handleLogSet} className="pt-2.5 space-y-1.5">
           {validationError && (
             <p className="text-xs font-mono text-rose-600 font-medium">{validationError}</p>
           )}
@@ -634,6 +689,7 @@ export default function WorkoutScreen({ routineSlug }: WorkoutScreenProps) {
             </button>
           </div>
         </form>
+        )}
       </div>
 
       {/* Navigation Footer */}

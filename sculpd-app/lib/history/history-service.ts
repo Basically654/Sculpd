@@ -199,6 +199,7 @@ export async function getSessionPRs(
         {
           weight: set.weight,
           reps: set.reps,
+          durationSeconds: set.durationSeconds,
           bodyweight: set.bodyweight,
           addedWeight: set.addedWeight,
         },

@@ -9,6 +9,7 @@ import {
   WorkoutSet,
   PushSubscriptionRecord,
   RestNotificationRecord,
+  FitnessAlternative,
 } from "@/types/models";
 
 declare global {
@@ -141,6 +142,11 @@ export async function getRestNotificationsCollection(): Promise<Collection<RestN
   return db.collection<RestNotificationRecord>("rest_notifications");
 }
 
+export async function getFitnessAlternativesCollection(): Promise<Collection<FitnessAlternative>> {
+  const db = await getDatabase();
+  return db.collection<FitnessAlternative>("fitness_alternatives");
+}
+
 let indexesEnsured = false;
 
 /**
@@ -186,6 +192,11 @@ export async function ensureMongoIndexes(): Promise<void> {
     await restNotifications.createIndex({ id: 1 }, { unique: true });
     await restNotifications.createIndex({ userId: 1, status: 1 });
     await restNotifications.createIndex({ scheduledFor: 1 });
+
+    const fitnessAlternatives = await getFitnessAlternativesCollection();
+    await fitnessAlternatives.createIndex({ id: 1 }, { unique: true });
+    await fitnessAlternatives.createIndex({ userId: 1, dateKey: 1 });
+    await fitnessAlternatives.createIndex({ userId: 1, updatedAt: 1 });
 
     indexesEnsured = true;
   } catch (err) {

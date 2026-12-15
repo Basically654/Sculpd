@@ -8,6 +8,7 @@ export interface PRResult {
   current?: {
     weight: number;
     reps: number;
+    durationSeconds?: number | null;
     displayText?: string;
     bodyweight?: number | null;
     addedWeight?: number | null;
@@ -15,12 +16,13 @@ export interface PRResult {
   previous?: {
     weight: number;
     reps: number;
+    durationSeconds?: number | null;
     displayText?: string;
     bodyweight?: number | null;
     addedWeight?: number | null;
   };
   badgeText?: string;
-  prType?: "weight" | "reps" | "1rm";
+  prType?: "weight" | "reps" | "1rm" | "duration";
 }
 
 /**
@@ -46,6 +48,7 @@ export function detectPersonalRecord(
   currentSet: {
     weight: number;
     reps: number;
+    durationSeconds?: number | null;
     bodyweight?: number | null;
     addedWeight?: number | null;
   },
@@ -64,6 +67,84 @@ export function detectPersonalRecord(
     priorSets.some(
       (s) => typeof s.bodyweight === "number" && s.bodyweight > 0
     );
+
+  // Timed set PR evaluation (weight PR or longest hold duration at same effective load)
+  if (typeof currentSet.durationSeconds === "number" && currentSet.durationSeconds > 0) {
+    const validTimedPrior = priorSets.filter(
+      (s) => typeof s.durationSeconds === "number" && s.durationSeconds > 0
+    );
+    if (validTimedPrior.length === 0) {
+      return { isPR: false };
+    }
+
+    const currentEffective = getEffectiveLoad(currentSet);
+    const sortedByEffective = [...validTimedPrior].sort(
+      (a, b) => getEffectiveLoad(b) - getEffectiveLoad(a)
+    );
+    const maxPriorSet = sortedByEffective[0];
+    const maxPriorEffective = getEffectiveLoad(maxPriorSet);
+
+    if (currentEffective > maxPriorEffective) {
+      const diff = Math.round(currentEffective - maxPriorEffective);
+      return {
+        isPR: true,
+        exerciseName,
+        prType: "weight",
+        current: {
+          weight: currentSet.weight,
+          reps: currentSet.reps,
+          durationSeconds: currentSet.durationSeconds,
+          displayText: formatSetLoad(currentSet, isBW),
+          bodyweight: currentSet.bodyweight,
+          addedWeight: currentSet.addedWeight,
+        },
+        previous: {
+          weight: maxPriorSet.weight,
+          reps: maxPriorSet.reps,
+          durationSeconds: maxPriorSet.durationSeconds,
+          displayText: formatSetLoad(maxPriorSet, isBW),
+          bodyweight: maxPriorSet.bodyweight,
+          addedWeight: maxPriorSet.addedWeight,
+        },
+        badgeText: `+${diff} lbs`,
+      };
+    }
+
+    const priorAtSameWeight = validTimedPrior.filter(
+      (s) => Math.abs(getEffectiveLoad(s) - currentEffective) < 0.01
+    );
+    if (priorAtSameWeight.length > 0) {
+      const maxDurationAtWeight = Math.max(
+        ...priorAtSameWeight.map((s) => s.durationSeconds || 0)
+      );
+      if (currentSet.durationSeconds > maxDurationAtWeight) {
+        return {
+          isPR: true,
+          exerciseName,
+          prType: "duration",
+          current: {
+            weight: currentSet.weight,
+            reps: currentSet.reps,
+            durationSeconds: currentSet.durationSeconds,
+            displayText: formatSetLoad(currentSet, isBW),
+            bodyweight: currentSet.bodyweight,
+            addedWeight: currentSet.addedWeight,
+          },
+          previous: {
+            weight: currentSet.weight,
+            reps: currentSet.reps,
+            durationSeconds: maxDurationAtWeight,
+            displayText: formatSetLoad(currentSet, isBW),
+            bodyweight: currentSet.bodyweight,
+            addedWeight: currentSet.addedWeight,
+          },
+          badgeText: `+${currentSet.durationSeconds - maxDurationAtWeight}s`,
+        };
+      }
+    }
+
+    return { isPR: false };
+  }
 
   const validPriorSets = priorSets.filter((s) => {
     if (s.reps <= 0) return false;

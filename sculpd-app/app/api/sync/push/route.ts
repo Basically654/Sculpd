@@ -10,6 +10,7 @@ import {
   getRoutineExercisesCollection,
   getWorkoutSessionsCollection,
   getSetsCollection,
+  getFitnessAlternativesCollection,
 } from "@/lib/mongodb";
 import { SyncPushPayload, SyncPushResult } from "@/types/models";
 
@@ -88,6 +89,7 @@ export async function POST(request: Request) {
     const exercisesCol = await getExercisesCollection();
     const sessionsCol = await getWorkoutSessionsCollection();
     const setsCol = await getSetsCollection();
+    const fitnessAlternativesCol = await getFitnessAlternativesCollection();
 
     // Process each outbox item idempotently
     for (const item of items) {
@@ -173,6 +175,18 @@ export async function POST(request: Request) {
               await exercisesCol.updateOne(
                 { id: item.entityId },
                 { $set: { isDeleted: true, updatedAt: now } }
+              );
+              break;
+            }
+            case "fitness_alternatives": {
+              const existing = await fitnessAlternativesCol.findOne({ id: item.entityId });
+              if (existing && existing.userId !== verifiedUserId) {
+                throw new Error("Forbidden: Cannot delete record belonging to another user.");
+              }
+              await fitnessAlternativesCol.updateOne(
+                { id: item.entityId, userId: verifiedUserId },
+                { $set: { isDeleted: true, updatedAt: now } },
+                { upsert: true }
               );
               break;
             }
@@ -415,6 +429,35 @@ export async function POST(request: Request) {
               }
               await usersCol.updateOne(
                 { id: item.entityId },
+                { $set: payload },
+                { upsert: true }
+              );
+              syncedItemIds.push(item.id);
+              details.push({ itemId: item.id, status: "accepted" });
+              break;
+            }
+
+            case "fitness_alternatives": {
+              payload.userId = verifiedUserId;
+              const existing = await fitnessAlternativesCol.findOne({ id: item.entityId });
+              if (existing) {
+                if (existing.userId !== verifiedUserId) {
+                  throw new Error("Forbidden: Cannot mutate record belonging to another user.");
+                }
+                const existingTime = parseIsoTimestamp(existing.updatedAt);
+                const incomingTime = parseIsoTimestamp(payload.updatedAt)!;
+                if (existingTime !== null && incomingTime < existingTime) {
+                  staleItemIds.push(item.id);
+                  details.push({
+                    itemId: item.id,
+                    status: "stale",
+                    reason: "Incoming update is older than stored cloud version.",
+                  });
+                  continue;
+                }
+              }
+              await fitnessAlternativesCol.updateOne(
+                { id: item.entityId, userId: verifiedUserId },
                 { $set: payload },
                 { upsert: true }
               );

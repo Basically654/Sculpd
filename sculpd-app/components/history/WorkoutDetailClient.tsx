@@ -220,7 +220,11 @@ export default function WorkoutDetailClient({
                       </span>
                     )}
                     <span className="text-amber-900 font-semibold">
-                      {pr.current?.displayText || `${pr.current?.weight} lbs`} × {pr.current?.reps}
+                      {pr.current?.displayText || `${pr.current?.weight} lbs`} ×{" "}
+                      {typeof pr.current?.durationSeconds === "number" &&
+                      pr.current.durationSeconds > 0
+                        ? `${pr.current.durationSeconds}s`
+                        : pr.current?.reps}
                     </span>
                   </div>
                 </div>
@@ -265,7 +269,10 @@ export default function WorkoutDetailClient({
                         Set {s.setNumber}
                       </span>
                       <span className="font-bold text-zinc-900">
-                        {loadStr} × {s.reps}
+                        {loadStr} ×{" "}
+                        {typeof s.durationSeconds === "number" && s.durationSeconds > 0
+                          ? `${s.durationSeconds}s`
+                          : s.reps}
                       </span>
                     </div>
                   );

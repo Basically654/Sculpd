@@ -1,5 +1,5 @@
 // types/transfer.ts
-import { ExerciseLoadType } from "./models";
+import { ExerciseLoadType, ExerciseTrackingMode } from "./models";
 
 export const WORKOUT_EXPORT_IDENTIFIER = "sculpd-workout";
 export const WORKOUT_BUNDLE_IDENTIFIER = "sculpd-workout-bundle";
@@ -10,6 +10,8 @@ export interface ExportedExercise {
   category?: string;
   equipment?: string;
   loadType?: ExerciseLoadType;
+  trackingMode?: ExerciseTrackingMode;
+  targetDurationSeconds?: number;
   targetSets: number;
   targetReps: string;
   restSeconds: number;

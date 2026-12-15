@@ -10,14 +10,20 @@ import {
   CalendarDay,
   DayWorkoutSummary,
 } from "@/lib/calendar/calendar-service";
+import { FitnessAlternative } from "@/types/models";
 import { deleteWorkoutSession } from "@/lib/db/workout-repository";
 import DeleteWorkoutModal from "@/components/history/DeleteWorkoutModal";
 import EditSessionDateModal from "./EditSessionDateModal";
 import BackfillWorkoutModal from "./BackfillWorkoutModal";
 import SkipConfirmationModal from "./SkipConfirmationModal";
 import LogAlternativeModal from "./LogAlternativeModal";
+import SwipeableRow from "./SwipeableRow";
 import SwipeableWorkoutCard from "./SwipeableWorkoutCard";
-import { cancelWorkoutSkip, isPlannedWorkoutDay } from "@/lib/accountability/accountability-service";
+import {
+  cancelWorkoutSkip,
+  deleteFitnessAlternative,
+  isPlannedWorkoutDay,
+} from "@/lib/accountability/accountability-service";
 
 interface WorkoutCalendarProps {
   userId: string;
@@ -38,8 +44,9 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
     startedAt: string;
     completedAt?: string | null;
   } | null>(null);
-  const [swipedSessionId, setSwipedSessionId] = useState<string | null>(null);
+  const [swipedItemKey, setSwipedItemKey] = useState<string | null>(null);
   const [sessionToDelete, setSessionToDelete] = useState<DayWorkoutSummary | null>(null);
+  const [altToDelete, setAltToDelete] = useState<FitnessAlternative | null>(null);
   const [isBackfillModalOpen, setIsBackfillModalOpen] = useState<boolean>(false);
   const [isSkipModalOpen, setIsSkipModalOpen] = useState<boolean>(false);
   const [isAlternativeModalOpen, setIsAlternativeModalOpen] = useState<boolean>(false);
@@ -66,7 +73,7 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
 
   // Navigation handlers
   const handlePrevMonth = () => {
-    setSwipedSessionId(null);
+    setSwipedItemKey(null);
     if (currentMonth === 0) {
       setCurrentMonth(11);
       setCurrentYear((y) => y - 1);
@@ -76,7 +83,7 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
   };
 
   const handleNextMonth = () => {
-    setSwipedSessionId(null);
+    setSwipedItemKey(null);
     if (currentMonth === 11) {
       setCurrentMonth(0);
       setCurrentYear((y) => y + 1);
@@ -86,7 +93,7 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
   };
 
   const handleJumpToToday = () => {
-    setSwipedSessionId(null);
+    setSwipedItemKey(null);
     setCurrentYear(now.getFullYear());
     setCurrentMonth(now.getMonth());
     setSelectedDateKey(todayKey);
@@ -205,7 +212,7 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
                 key={day.dateKey}
                 type="button"
                 onClick={() => {
-                  setSwipedSessionId(null);
+                  setSwipedItemKey(null);
                   setSelectedDateKey(day.dateKey);
                 }}
                 className={`min-h-[48px] rounded-2xl p-1 flex flex-col items-center justify-between transition-all cursor-pointer select-none active:scale-95 ${
@@ -402,73 +409,86 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
               </div>
             )}
 
-            {/* If there are fitness alternatives */}
-            {selectedDayAlternatives.map((alt) => (
-              <div
-                key={alt.id}
-                className="p-3 rounded-2xl bg-sky-50/70 border border-sky-200/80 space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-base">
-                      {(alt.activityType || alt.type) === "walking"
-                        ? "🚶"
-                        : (alt.activityType || alt.type) === "mobility"
-                        ? "🧘"
-                        : (alt.activityType || alt.type) === "recovery"
-                        ? "🌊"
-                        : "🚴"}
-                    </span>
-                    <div>
-                      <h4 className="text-xs font-bold text-sky-950">
-                        {alt.title}
-                      </h4>
-                      <p className="text-[11px] font-mono text-sky-700">
-                        {alt.durationMinutes} min • {(alt.activityType || alt.type || "").replace("_", " ")}
-                      </p>
+            {/* If there are fitness alternatives (swipe left to delete) */}
+            {selectedDayAlternatives.map((alt) => {
+              const altKey = `alt:${alt.id}`;
+              return (
+                <SwipeableRow
+                  key={alt.id}
+                  isOpen={swipedItemKey === altKey}
+                  onOpenChange={(open) => setSwipedItemKey(open ? altKey : null)}
+                  onRequestDelete={() => {
+                    setSwipedItemKey(altKey);
+                    setAltToDelete(alt);
+                  }}
+                  deleteAriaLabel={`Delete ${alt.title} alternate workout`}
+                  foregroundClassName="p-3 bg-sky-50 border border-sky-200/80 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base">
+                        {(alt.activityType || alt.type) === "walking"
+                          ? "🚶"
+                          : (alt.activityType || alt.type) === "mobility"
+                          ? "🧘"
+                          : (alt.activityType || alt.type) === "recovery"
+                          ? "🌊"
+                          : "🚴"}
+                      </span>
+                      <div>
+                        <h4 className="text-xs font-bold text-sky-950">
+                          {alt.title}
+                        </h4>
+                        <p className="text-[11px] font-mono text-sky-700">
+                          {alt.durationMinutes} min • {(alt.activityType || alt.type || "").replace("_", " ")}
+                        </p>
+                      </div>
                     </div>
+                    {alt.skipEarned ? (
+                      <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-300">
+                        +1 Earned Skip
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-mono text-stone-500">
+                        &lt;20 min
+                      </span>
+                    )}
                   </div>
-                  {alt.skipEarned ? (
-                    <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-300">
-                      +1 Earned Skip
-                    </span>
-                  ) : (
-                    <span className="text-[10px] font-mono text-stone-500">
-                      &lt;20 min
-                    </span>
+                  {alt.notes && (
+                    <p className="text-xs text-stone-600 pl-6 italic">
+                      {alt.notes}
+                    </p>
                   )}
-                </div>
-                {alt.notes && (
-                  <p className="text-xs text-stone-600 pl-6 italic">
-                    {alt.notes}
-                  </p>
-                )}
-              </div>
-            ))}
+                </SwipeableRow>
+              );
+            })}
 
-            {selectedDaySessions.map((session: DayWorkoutSummary) => (
-              <SwipeableWorkoutCard
-                key={session.sessionId}
-                session={session}
-                isOpen={swipedSessionId === session.sessionId}
-                onOpenChange={(open) =>
-                  setSwipedSessionId(open ? session.sessionId : null)
-                }
-                onRequestDelete={(targetSession) => {
-                  setSwipedSessionId(targetSession.sessionId);
-                  setSessionToDelete(targetSession);
-                }}
-                onEditDate={(targetSession) => {
-                  setSwipedSessionId(null);
-                  setEditingSession({
-                    id: targetSession.sessionId,
-                    routineName: targetSession.routineName,
-                    startedAt: targetSession.startedAt,
-                    completedAt: targetSession.completedAt,
-                  });
-                }}
-              />
-            ))}
+            {selectedDaySessions.map((session: DayWorkoutSummary) => {
+              const sessionKey = `session:${session.sessionId}`;
+              return (
+                <SwipeableWorkoutCard
+                  key={session.sessionId}
+                  session={session}
+                  isOpen={swipedItemKey === sessionKey}
+                  onOpenChange={(open) =>
+                    setSwipedItemKey(open ? sessionKey : null)
+                  }
+                  onRequestDelete={(targetSession) => {
+                    setSwipedItemKey(`session:${targetSession.sessionId}`);
+                    setSessionToDelete(targetSession);
+                  }}
+                  onEditDate={(targetSession) => {
+                    setSwipedItemKey(null);
+                    setEditingSession({
+                      id: targetSession.sessionId,
+                      routineName: targetSession.routineName,
+                      startedAt: targetSession.startedAt,
+                      completedAt: targetSession.completedAt,
+                    });
+                  }}
+                />
+              );
+            })}
           </div>
         ) : (
           <div className="py-6 text-center space-y-1">
@@ -562,10 +582,30 @@ export default function WorkoutCalendar({ userId }: WorkoutCalendarProps) {
           formattedVolume={sessionToDelete.formattedVolume}
           onClose={() => {
             setSessionToDelete(null);
-            setSwipedSessionId(null);
+            setSwipedItemKey(null);
           }}
           onConfirm={async () => {
             await deleteWorkoutSession(userId, sessionToDelete.sessionId);
+          }}
+        />
+      )}
+
+      {/* Delete Alternate Workout Confirmation Modal */}
+      {altToDelete && (
+        <DeleteWorkoutModal
+          isOpen={Boolean(altToDelete)}
+          title="Delete Alternate Workout?"
+          workoutName={altToDelete.title}
+          formattedDate={formatCalendarDate(altToDelete.dateKey, "medium")}
+          formattedDuration={`${altToDelete.durationMinutes} min`}
+          description="This will permanently delete this alternate workout from your device. Skip credits and calendar markers will update automatically. This cannot be undone."
+          confirmLabel="Delete Alternate"
+          onClose={() => {
+            setAltToDelete(null);
+            setSwipedItemKey(null);
+          }}
+          onConfirm={async () => {
+            await deleteFitnessAlternative(userId, altToDelete.id);
           }}
         />
       )}

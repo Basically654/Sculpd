@@ -5,22 +5,28 @@ import React, { useState } from "react";
 
 interface DeleteWorkoutModalProps {
   isOpen: boolean;
+  title?: string;
   workoutName: string;
   formattedDate: string;
   formattedDuration?: string;
   totalSets?: number;
   formattedVolume?: string;
+  description?: string;
+  confirmLabel?: string;
   onClose: () => void;
   onConfirm: () => Promise<void>;
 }
 
 export default function DeleteWorkoutModal({
   isOpen,
+  title = "Delete Workout Record?",
   workoutName,
   formattedDate,
   formattedDuration,
   totalSets,
   formattedVolume,
+  description = "This will permanently delete this completed workout and all of its recorded sets from your device. Training statistics will update automatically. This cannot be undone.",
+  confirmLabel = "Delete Workout",
   onClose,
   onConfirm,
 }: DeleteWorkoutModalProps) {
@@ -64,7 +70,7 @@ export default function DeleteWorkoutModal({
           </div>
           <div>
             <h3 className="text-base font-bold text-zinc-950 tracking-tight">
-              Delete Workout Record?
+              {title}
             </h3>
             <p className="text-xs text-stone-500 font-medium mt-0.5">
               Confirm permanent deletion
@@ -101,7 +107,7 @@ export default function DeleteWorkoutModal({
         </div>
 
         <p className="text-xs text-stone-600 leading-relaxed">
-          This will permanently delete this completed workout and all of its recorded sets from your device. Training statistics will update automatically. This cannot be undone.
+          {description}
         </p>
 
         {errorMsg && (
@@ -132,7 +138,7 @@ export default function DeleteWorkoutModal({
                 <span>Deleting...</span>
               </>
             ) : (
-              <span>Delete Workout</span>
+              <span>{confirmLabel}</span>
             )}
           </button>
         </div>

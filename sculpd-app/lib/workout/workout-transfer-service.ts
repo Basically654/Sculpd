@@ -9,6 +9,7 @@ import {
   SyncQueueItem,
   ExerciseLoadType,
 } from "@/types/models";
+import { normalizeRestSeconds, normalizeDurationSeconds } from "@/lib/load/load-utils";
 import {
   WORKOUT_EXPORT_IDENTIFIER,
   WORKOUT_BUNDLE_IDENTIFIER,
@@ -114,14 +115,25 @@ export async function exportWorkout(
       rawEx?.loadType ||
       (equipment.toLowerCase() === "bodyweight" ? "bodyweight" : "weighted");
 
+    const trackingMode = item.trackingMode || item.exercise?.trackingMode;
+    const targetDurationSeconds =
+      trackingMode === "time"
+        ? normalizeDurationSeconds(
+            item.targetDurationSeconds ?? item.exercise?.targetDurationSeconds,
+            30
+          )
+        : undefined;
+
     return {
       name,
       category,
       equipment,
       loadType,
+      ...(trackingMode ? { trackingMode } : {}),
+      ...(targetDurationSeconds !== undefined ? { targetDurationSeconds } : {}),
       targetSets: Math.max(1, Number(item.targetSets) || 3),
       targetReps: String(item.targetReps || "8-10").trim(),
-      restSeconds: Math.max(0, Number(item.restSeconds) || 90),
+      restSeconds: normalizeRestSeconds(item.restSeconds, 90),
       notes: item.notes?.trim() || undefined,
     };
   });
@@ -174,14 +186,25 @@ export async function exportAllWorkouts(
           rawEx?.loadType ||
           (equipment.toLowerCase() === "bodyweight" ? "bodyweight" : "weighted");
 
+        const trackingMode = item.trackingMode || item.exercise?.trackingMode;
+        const targetDurationSeconds =
+          trackingMode === "time"
+            ? normalizeDurationSeconds(
+                item.targetDurationSeconds ?? item.exercise?.targetDurationSeconds,
+                30
+              )
+            : undefined;
+
         return {
           name,
           category,
           equipment,
           loadType,
+          ...(trackingMode ? { trackingMode } : {}),
+          ...(targetDurationSeconds !== undefined ? { targetDurationSeconds } : {}),
           targetSets: Math.max(1, Number(item.targetSets) || 3),
           targetReps: String(item.targetReps || "8-10").trim(),
-          restSeconds: Math.max(0, Number(item.restSeconds) || 90),
+          restSeconds: normalizeRestSeconds(item.restSeconds, 90),
           notes: item.notes?.trim() || undefined,
         };
       }
@@ -225,7 +248,7 @@ export async function exportWorkoutSessionAsRoutine(
   // 1. If the session has snapshots saved at workout start time, use them
   let exportedExercises: ExportedExercise[] = [];
 
-  if (session.exerciseSnapshots && session.exerciseSnapshots.length > 0) {
+    if (session.exerciseSnapshots && session.exerciseSnapshots.length > 0) {
     exportedExercises = session.exerciseSnapshots.map((snap) => {
       const { category, equipment } = inferCategoryAndEquipment(snap.name);
       return {
@@ -233,9 +256,13 @@ export async function exportWorkoutSessionAsRoutine(
         category,
         equipment,
         loadType: snap.loadType || "weighted",
+        ...(snap.trackingMode ? { trackingMode: snap.trackingMode } : {}),
+        ...(snap.targetDurationSeconds !== undefined
+          ? { targetDurationSeconds: snap.targetDurationSeconds }
+          : {}),
         targetSets: Math.max(1, Number(snap.targetSets) || 3),
         targetReps: String(snap.targetReps || "8-10").trim(),
-        restSeconds: Math.max(0, Number(snap.restSeconds) || 90),
+        restSeconds: normalizeRestSeconds(snap.restSeconds, 90),
         notes: snap.notes?.trim() || undefined,
       };
     });
@@ -540,6 +567,10 @@ export async function importWorkout(
         category: item.category || infCat,
         equipment: item.equipment || infEq,
         loadType: item.loadType || "weighted",
+        ...(item.trackingMode ? { trackingMode: item.trackingMode } : {}),
+        ...(item.targetDurationSeconds !== undefined
+          ? { targetDurationSeconds: normalizeDurationSeconds(item.targetDurationSeconds, 30) }
+          : {}),
         userId,
         createdAt: now,
         updatedAt: now,
@@ -563,6 +594,15 @@ export async function importWorkout(
       });
     }
 
+    const trackingMode = item.trackingMode || resolvedExercise.trackingMode;
+    const targetDurationSeconds =
+      trackingMode === "time"
+        ? normalizeDurationSeconds(
+            item.targetDurationSeconds ?? resolvedExercise.targetDurationSeconds,
+            30
+          )
+        : undefined;
+
     const configId = generateUUID();
     const config: RoutineExerciseConfig = {
       id: configId,
@@ -571,8 +611,10 @@ export async function importWorkout(
       displayOrder: idx + 1,
       targetSets: Math.max(1, Number(item.targetSets) || 3),
       targetReps: String(item.targetReps || "8-10").trim(),
-      restSeconds: Math.max(0, Number(item.restSeconds) || 90),
+      restSeconds: normalizeRestSeconds(item.restSeconds, 90),
       loadType: item.loadType || resolvedExercise.loadType || "weighted",
+      ...(trackingMode ? { trackingMode } : {}),
+      ...(targetDurationSeconds !== undefined ? { targetDurationSeconds } : {}),
       notes: item.notes?.trim() || undefined,
       userId,
       createdAt: now,

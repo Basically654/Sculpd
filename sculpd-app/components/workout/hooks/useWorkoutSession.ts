@@ -30,7 +30,7 @@ import { ensureDbOpen, isAbortOrConnectionError } from "@/lib/db/transaction";
 import { useTimer } from "@/components/timer/TimerContext";
 import { pushPendingMutations } from "@/lib/sync/sync-client";
 import { detectPersonalRecord, PRResult } from "@/lib/pr/pr-detector";
-import { isBodyweightExercise } from "@/lib/load/load-utils";
+import { isBodyweightExercise, isTimedExercise, normalizeRestSeconds } from "@/lib/load/load-utils";
 
 interface UseWorkoutSessionOptions {
   routineSlug: string;
@@ -126,10 +126,12 @@ export function useWorkoutSession({
               coachingCue: snap.notes || null,
               displayOrder: snap.displayOrder,
               loadType: snap.loadType,
+              trackingMode: snap.trackingMode,
+              targetDurationSeconds: snap.targetDurationSeconds,
               createdAt: currentSession.startedAt,
               updatedAt: currentSession.updatedAt,
               // extra metadata for timer and config
-              restSeconds: snap.restSeconds,
+              restSeconds: normalizeRestSeconds(snap.restSeconds, 90),
             } as Exercise & { restSeconds?: number }));
         } else {
           // Fallback to routine exercise configs
@@ -144,8 +146,11 @@ export function useWorkoutSession({
               coachingCue: item.notes || null,
               displayOrder: item.displayOrder,
               loadType: item.loadType || item.exercise?.loadType,
+              trackingMode: item.trackingMode || item.exercise?.trackingMode,
+              targetDurationSeconds:
+                item.targetDurationSeconds ?? item.exercise?.targetDurationSeconds,
               updatedAt: item.updatedAt,
-              restSeconds: item.restSeconds,
+              restSeconds: normalizeRestSeconds(item.restSeconds, 90),
             } as Exercise & { restSeconds?: number }));
           } else {
             loadedExercises = await getExercisesForRoutine(loadedRoutine.id);
@@ -292,22 +297,43 @@ export function useWorkoutSession({
 
   // 5. Log a set with PR Detection and Dominant Rest Trigger
   const logSet = useCallback(
-    async (weight: number, reps: number, rpe?: number | null) => {
+    async (
+      weight: number,
+      reps: number,
+      rpe?: number | null,
+      durationSeconds?: number | null
+    ) => {
       if (!userId || !session || !currentExercise) {
         throw new Error("Cannot log set: workout session not active.");
       }
 
       const isBW = isBodyweightExercise(currentExercise);
+      const isTimed =
+        isTimedExercise(currentExercise) ||
+        (typeof durationSeconds === "number" && durationSeconds > 0);
 
-      if (typeof weight !== "number" || isNaN(weight) || (isBW ? weight < 0 : weight <= 0)) {
+      if (
+        typeof weight !== "number" ||
+        isNaN(weight) ||
+        (isBW || isTimed ? weight < 0 : weight <= 0)
+      ) {
         throw new Error(
-          isBW
-            ? "Please enter a valid added weight (0 or greater)."
+          isBW || isTimed
+            ? "Please enter a valid weight (0 or greater)."
             : "Please enter a valid weight (must be greater than 0)."
         );
       }
 
-      if (
+      if (isTimed) {
+        if (
+          typeof durationSeconds !== "number" ||
+          isNaN(durationSeconds) ||
+          durationSeconds <= 0 ||
+          !Number.isInteger(durationSeconds)
+        ) {
+          throw new Error("Please enter a valid duration (positive integer seconds).");
+        }
+      } else if (
         typeof reps !== "number" ||
         isNaN(reps) ||
         reps <= 0 ||
@@ -338,10 +364,14 @@ export function useWorkoutSession({
         addedWeightValue = weight;
       }
 
+      const effectiveReps = isTimed ? 0 : reps;
+      const effectiveDuration = isTimed ? durationSeconds : null;
+
       const prCheck = detectPersonalRecord(
         {
           weight,
-          reps,
+          reps: effectiveReps,
+          durationSeconds: effectiveDuration,
           bodyweight: bodyweightSnapshot,
           addedWeight: addedWeightValue,
         },
@@ -356,10 +386,11 @@ export function useWorkoutSession({
         session.id,
         currentExercise.id,
         weight,
-        reps,
+        effectiveReps,
         rpe,
         bodyweightSnapshot,
-        addedWeightValue
+        addedWeightValue,
+        effectiveDuration
       );
 
       // 2. If PR detected, trigger accomplishment overlay and track in session
@@ -368,19 +399,24 @@ export function useWorkoutSession({
         setPrsHit((prev) => [...prev, prCheck]);
       }
 
-      // 3. Start Rest Timer immediately using configured restSeconds or default 90
+      // 3. Start Rest Timer immediately using configured restSeconds (0 skips rest; no min floor)
       try {
         const nextSetNum = currentExerciseSets.length + 2;
-        const configuredRest = (currentExercise as any).restSeconds || 90;
-        const currentUrl =
-          typeof window !== "undefined"
-            ? window.location.pathname
-            : `/workout/${routineSlug}`;
-        const stableTimerId =
-          session?.id && currentExercise?.id
-            ? `rest_${session.id}_${currentExercise.id}_set${nextSetNum}`
-            : undefined;
-        timer.start(configuredRest, currentExercise.name, nextSetNum, currentUrl, stableTimerId);
+        const configuredRest = normalizeRestSeconds(
+          (currentExercise as any).restSeconds,
+          90
+        );
+        if (configuredRest > 0) {
+          const currentUrl =
+            typeof window !== "undefined"
+              ? window.location.pathname
+              : `/workout/${routineSlug}`;
+          const stableTimerId =
+            session?.id && currentExercise?.id
+              ? `rest_${session.id}_${currentExercise.id}_set${nextSetNum}`
+              : undefined;
+          timer.start(configuredRest, currentExercise.name, nextSetNum, currentUrl, stableTimerId);
+        }
       } catch (timerErr) {
         console.warn("Could not start rest timer:", timerErr);
       }

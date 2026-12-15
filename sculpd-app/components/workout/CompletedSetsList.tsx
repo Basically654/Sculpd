@@ -81,7 +81,9 @@ export default function CompletedSetsList({
                 </span>
                 <span className="text-zinc-600">×</span>
                 <span className="text-emerald-400 font-bold">
-                  {set.reps} reps
+                  {typeof set.durationSeconds === "number" && set.durationSeconds > 0
+                    ? `${set.durationSeconds}s`
+                    : `${set.reps} reps`}
                 </span>
               </div>
 

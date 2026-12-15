@@ -2,6 +2,7 @@
 "use client";
 
 import React from "react";
+import { ExerciseTrackingMode } from "@/types/models";
 
 export interface ConfiguredExerciseItem {
   id?: string;
@@ -10,6 +11,8 @@ export interface ConfiguredExerciseItem {
   category?: string;
   equipment?: string;
   loadType?: "weighted" | "bodyweight";
+  trackingMode?: ExerciseTrackingMode;
+  targetDurationSeconds?: number;
   targetSets: number;
   targetReps: string;
   restSeconds: number;
@@ -26,7 +29,7 @@ interface ExerciseConfigRowProps {
   onRemove: () => void;
 }
 
-const REST_PRESETS = [60, 90, 120, 180];
+const REST_PRESETS = [0, 30, 60, 90, 120];
 
 export default function ExerciseConfigRow({
   item,
@@ -37,6 +40,8 @@ export default function ExerciseConfigRow({
   onMoveDown,
   onRemove,
 }: ExerciseConfigRowProps) {
+  const isTimed = item.trackingMode === "time";
+  const currentDuration = item.targetDurationSeconds ?? 30;
   return (
     <div className="p-4 rounded-xl bg-white border border-stone-200 shadow-sm space-y-3">
       {/* Exercise Title and Reorder/Delete Controls */}
@@ -110,20 +115,40 @@ export default function ExerciseConfigRow({
 
         <div>
           <label className="block text-[10px] font-mono uppercase text-zinc-400 font-medium mb-1">
-            Target Reps
+            {isTimed ? "Duration (sec)" : "Target Reps"}
           </label>
-          <input
-            type="text"
-            value={item.targetReps}
-            placeholder="e.g. 8-10"
-            onChange={(e) =>
-              onChange({
-                ...item,
-                targetReps: e.target.value,
-              })
-            }
-            className="w-full h-8 bg-stone-50 border border-stone-200 rounded-lg px-2 text-center text-xs font-mono font-bold text-zinc-900 focus:bg-white focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
-          />
+          {isTimed ? (
+            <input
+              type="number"
+              min={1}
+              step={1}
+              inputMode="numeric"
+              value={currentDuration}
+              onChange={(e) => {
+                const parsed = parseInt(e.target.value, 10);
+                const nextSec = isNaN(parsed) ? 1 : Math.max(1, parsed);
+                onChange({
+                  ...item,
+                  targetDurationSeconds: nextSec,
+                  targetReps: `${nextSec}s`,
+                });
+              }}
+              className="w-full h-8 bg-stone-50 border border-stone-200 rounded-lg px-2 text-center text-xs font-mono font-bold text-zinc-900 focus:bg-white focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+            />
+          ) : (
+            <input
+              type="text"
+              value={item.targetReps}
+              placeholder="e.g. 8-10"
+              onChange={(e) =>
+                onChange({
+                  ...item,
+                  targetReps: e.target.value,
+                })
+              }
+              className="w-full h-8 bg-stone-50 border border-stone-200 rounded-lg px-2 text-center text-xs font-mono font-bold text-zinc-900 focus:bg-white focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+            />
+          )}
         </div>
 
         <div>
@@ -132,16 +157,18 @@ export default function ExerciseConfigRow({
           </label>
           <input
             type="number"
-            min={10}
+            min={0}
             max={600}
-            step={5}
+            step={1}
+            inputMode="numeric"
             value={item.restSeconds}
-            onChange={(e) =>
+            onChange={(e) => {
+              const parsed = parseInt(e.target.value, 10);
               onChange({
                 ...item,
-                restSeconds: Math.max(10, parseInt(e.target.value, 10) || 60),
-              })
-            }
+                restSeconds: isNaN(parsed) ? 0 : Math.max(0, parsed),
+              });
+            }}
             className="w-full h-8 bg-stone-50 border border-stone-200 rounded-lg px-2 text-center text-xs font-mono font-bold text-zinc-900 focus:bg-white focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
           />
         </div>
@@ -166,31 +193,76 @@ export default function ExerciseConfigRow({
         ))}
       </div>
 
-      {/* Load Type Selector */}
-      <div className="flex items-center gap-1.5 pt-0.5">
-        <span className="text-[10px] font-mono text-zinc-400 mr-1">Load:</span>
-        <button
-          type="button"
-          onClick={() => onChange({ ...item, loadType: "weighted" })}
-          className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors ${
-            (item.loadType || "weighted") === "weighted"
-              ? "bg-zinc-900 text-white font-bold border border-zinc-900"
-              : "bg-stone-100 text-zinc-600 hover:text-zinc-900 hover:bg-stone-200 border border-stone-200"
-          }`}
-        >
-          Weighted
-        </button>
-        <button
-          type="button"
-          onClick={() => onChange({ ...item, loadType: "bodyweight" })}
-          className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors ${
-            item.loadType === "bodyweight"
-              ? "bg-zinc-900 text-white font-bold border border-zinc-900"
-              : "bg-stone-100 text-zinc-600 hover:text-zinc-900 hover:bg-stone-200 border border-stone-200"
-          }`}
-        >
-          Bodyweight (BW)
-        </button>
+      {/* Load Type & Tracking Mode Selectors */}
+      <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+        <div className="flex items-center gap-1.5">
+          <span className="text-[10px] font-mono text-zinc-400 mr-1">Load:</span>
+          <button
+            type="button"
+            onClick={() => onChange({ ...item, loadType: "weighted" })}
+            className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors ${
+              (item.loadType || "weighted") === "weighted"
+                ? "bg-zinc-900 text-white font-bold border border-zinc-900"
+                : "bg-stone-100 text-zinc-600 hover:text-zinc-900 hover:bg-stone-200 border border-stone-200"
+            }`}
+          >
+            Weighted
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange({ ...item, loadType: "bodyweight" })}
+            className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors ${
+              item.loadType === "bodyweight"
+                ? "bg-zinc-900 text-white font-bold border border-zinc-900"
+                : "bg-stone-100 text-zinc-600 hover:text-zinc-900 hover:bg-stone-200 border border-stone-200"
+            }`}
+          >
+            Bodyweight (BW)
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <span className="text-[10px] font-mono text-zinc-400 mr-1">Mode:</span>
+          <button
+            type="button"
+            onClick={() =>
+              onChange({
+                ...item,
+                trackingMode: "reps",
+                targetReps:
+                  item.targetReps && !item.targetReps.endsWith("s")
+                    ? item.targetReps
+                    : "8-10",
+              })
+            }
+            className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors ${
+              !isTimed
+                ? "bg-zinc-900 text-white font-bold border border-zinc-900"
+                : "bg-stone-100 text-zinc-600 hover:text-zinc-900 hover:bg-stone-200 border border-stone-200"
+            }`}
+          >
+            Reps
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const sec = item.targetDurationSeconds ?? 30;
+              onChange({
+                ...item,
+                trackingMode: "time",
+                targetDurationSeconds: sec,
+                targetReps: `${sec}s`,
+              });
+            }}
+            className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors ${
+              isTimed
+                ? "bg-zinc-900 text-white font-bold border border-zinc-900"
+                : "bg-stone-100 text-zinc-600 hover:text-zinc-900 hover:bg-stone-200 border border-stone-200"
+            }`}
+          >
+            Timed (sec)
+          </button>
+        </div>
       </div>
 
       {/* Optional Coaching Notes */}

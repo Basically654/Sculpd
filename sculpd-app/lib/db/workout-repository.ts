@@ -118,21 +118,30 @@ export async function startWorkoutSession(
 
   if (routineWithExercises) {
     routineName = routineWithExercises.name;
-    exerciseSnapshots = routineWithExercises.exercises.map((item) => ({
-      exerciseId: item.exerciseId,
-      name: item.exercise.name,
-      displayOrder: item.displayOrder,
-      targetSets: item.targetSets,
-      targetReps: item.targetReps,
-      restSeconds: item.restSeconds,
-      loadType:
-        item.loadType ||
-        item.exercise?.loadType ||
-        (item.exercise?.equipment?.toLowerCase() === "bodyweight"
-          ? "bodyweight"
-          : "weighted"),
-      notes: item.notes,
-    }));
+    exerciseSnapshots = routineWithExercises.exercises.map((item) => {
+      const trackingMode = item.trackingMode || item.exercise?.trackingMode;
+      const targetDurationSeconds =
+        trackingMode === "time"
+          ? item.targetDurationSeconds ?? item.exercise?.targetDurationSeconds ?? 30
+          : undefined;
+      return {
+        exerciseId: item.exerciseId,
+        name: item.exercise.name,
+        displayOrder: item.displayOrder,
+        targetSets: item.targetSets,
+        targetReps: item.targetReps,
+        restSeconds: typeof item.restSeconds === "number" ? Math.max(0, item.restSeconds) : 90,
+        loadType:
+          item.loadType ||
+          item.exercise?.loadType ||
+          (item.exercise?.equipment?.toLowerCase() === "bodyweight"
+            ? "bodyweight"
+            : "weighted"),
+        ...(trackingMode ? { trackingMode } : {}),
+        ...(targetDurationSeconds !== undefined ? { targetDurationSeconds } : {}),
+        notes: item.notes,
+      };
+    });
   } else {
     // Legacy fallback for slug or legacy ID
     const legacyRoutine =
@@ -408,7 +417,8 @@ export async function logUserSet(
   reps: number,
   rpe?: number | null,
   bodyweight?: number | null,
-  addedWeight?: number | null
+  addedWeight?: number | null,
+  durationSeconds?: number | null
 ): Promise<WorkoutSet> {
   assertUserId(userId);
 
@@ -436,6 +446,9 @@ export async function logUserSet(
     setNumber: nextSetNumber,
     weight,
     reps,
+    ...(typeof durationSeconds === "number" && durationSeconds > 0
+      ? { durationSeconds: Math.round(durationSeconds) }
+      : {}),
     rpe: rpe ?? null,
     ...(typeof bodyweight === "number" ? { bodyweight } : {}),
     ...(typeof addedWeight === "number" ? { addedWeight } : {}),
@@ -760,21 +773,30 @@ export async function backfillHistoricalWorkoutSession(
 
   if (routineWithExercises) {
     routineName = routineWithExercises.name;
-    exerciseSnapshots = routineWithExercises.exercises.map((item) => ({
-      exerciseId: item.exerciseId,
-      name: item.exercise.name,
-      displayOrder: item.displayOrder,
-      targetSets: item.targetSets,
-      targetReps: item.targetReps,
-      restSeconds: item.restSeconds,
-      loadType:
-        item.loadType ||
-        item.exercise?.loadType ||
-        (item.exercise?.equipment?.toLowerCase() === "bodyweight"
-          ? "bodyweight"
-          : "weighted"),
-      notes: item.notes,
-    }));
+    exerciseSnapshots = routineWithExercises.exercises.map((item) => {
+      const trackingMode = item.trackingMode || item.exercise?.trackingMode;
+      const targetDurationSeconds =
+        trackingMode === "time"
+          ? item.targetDurationSeconds ?? item.exercise?.targetDurationSeconds ?? 30
+          : undefined;
+      return {
+        exerciseId: item.exerciseId,
+        name: item.exercise.name,
+        displayOrder: item.displayOrder,
+        targetSets: item.targetSets,
+        targetReps: item.targetReps,
+        restSeconds: typeof item.restSeconds === "number" ? Math.max(0, item.restSeconds) : 90,
+        loadType:
+          item.loadType ||
+          item.exercise?.loadType ||
+          (item.exercise?.equipment?.toLowerCase() === "bodyweight"
+            ? "bodyweight"
+            : "weighted"),
+        ...(trackingMode ? { trackingMode } : {}),
+        ...(targetDurationSeconds !== undefined ? { targetDurationSeconds } : {}),
+        notes: item.notes,
+      };
+    });
   } else {
     const legacyRoutine =
       (await getRoutineById(input.routineId)) || (await getRoutineBySlug(input.routineId));

@@ -179,6 +179,8 @@ export async function pullRemoteUpdates(
           await db.routineExercises.delete(del.id);
         } else if (del.collection === "exercises") {
           await db.exercises.delete(del.id);
+        } else if (del.collection === "fitness_alternatives") {
+          await db.fitnessAlternatives.delete(del.id);
         }
       }
     }
@@ -230,6 +232,17 @@ export async function pullRemoteUpdates(
         const local = await db.sets.get(set.id);
         if (!local || new Date(set.updatedAt) >= new Date(local.updatedAt)) {
           await db.sets.put(set);
+          pulledCount++;
+        }
+      }
+    }
+
+    // Merge user fitness alternatives using Last-Write-Wins timestamp comparison
+    if (data.fitnessAlternatives && data.fitnessAlternatives.length > 0) {
+      for (const alt of data.fitnessAlternatives) {
+        const local = await db.fitnessAlternatives.get(alt.id);
+        if (!local || new Date(alt.updatedAt) >= new Date(local.updatedAt)) {
+          await db.fitnessAlternatives.put(alt);
           pulledCount++;
         }
       }

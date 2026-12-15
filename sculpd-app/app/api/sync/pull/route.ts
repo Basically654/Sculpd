@@ -10,6 +10,7 @@ import {
   getRoutineExercisesCollection,
   getWorkoutSessionsCollection,
   getSetsCollection,
+  getFitnessAlternativesCollection,
 } from "@/lib/mongodb";
 import { SyncPullResult, SyncCollection } from "@/types/models";
 
@@ -44,6 +45,7 @@ export async function GET(request: Request) {
     const exercisesCol = await getExercisesCollection();
     const sessionsCol = await getWorkoutSessionsCollection();
     const setsCol = await getSetsCollection();
+    const fitnessAlternativesCol = await getFitnessAlternativesCollection();
 
     const deletedIds: Array<{ collection: SyncCollection; id: string }> = [];
 
@@ -167,6 +169,24 @@ export async function GET(request: Request) {
       }
     }
 
+    // 8. Fetch Fitness Alternatives (STRICTLY SCOPED TO verifiedUserId)
+    const rawAlternatives = await fitnessAlternativesCol
+      .find({
+        userId: verifiedUserId,
+        updatedAt: { $gt: sinceIso },
+      })
+      .toArray();
+
+    const fitnessAlternatives: any[] = [];
+    for (const alt of rawAlternatives) {
+      if (alt.isDeleted) {
+        deletedIds.push({ collection: "fitness_alternatives", id: alt.id });
+      } else {
+        const { _id, ...cleanAlt } = alt as any;
+        fitnessAlternatives.push(cleanAlt);
+      }
+    }
+
     const result: SyncPullResult = {
       users,
       routines,
@@ -174,6 +194,7 @@ export async function GET(request: Request) {
       routineExercises,
       workoutSessions,
       sets,
+      fitnessAlternatives,
       deletedIds: deletedIds.length > 0 ? deletedIds : undefined,
       lastSyncTimestamp: Date.now(),
     };

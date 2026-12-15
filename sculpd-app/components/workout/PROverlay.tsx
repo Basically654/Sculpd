@@ -67,7 +67,11 @@ export default function PROverlay({
                 <span className="text-2xl text-stone-400 font-medium">lbs</span>
               </>
             )}{" "}
-            × {prData.current.reps}
+            ×{" "}
+            {typeof prData.current.durationSeconds === "number" &&
+            prData.current.durationSeconds > 0
+              ? `${prData.current.durationSeconds}s`
+              : prData.current.reps}
           </div>
           <p className="text-[11px] font-mono uppercase tracking-widest text-stone-400">
             Personal Record
@@ -84,7 +88,11 @@ export default function PROverlay({
               {prData.previous.displayText
                 ? prData.previous.displayText
                 : `${prData.previous.weight} lbs`}{" "}
-              × {prData.previous.reps}
+              ×{" "}
+              {typeof prData.previous.durationSeconds === "number" &&
+              prData.previous.durationSeconds > 0
+                ? `${prData.previous.durationSeconds}s`
+                : prData.previous.reps}
             </span>
           </div>
         )}

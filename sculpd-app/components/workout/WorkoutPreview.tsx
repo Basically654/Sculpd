@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { RoutineWithExercises } from "@/types/models";
 import { getRoutineWithExercises, getRoutineById, getRoutineBySlug } from "@/lib/db/routine-repository";
 import { useUser } from "@/components/auth/UserContext";
+import { isTimedExercise } from "@/lib/load/load-utils";
 
 interface WorkoutPreviewProps {
   routineId: string;
@@ -162,7 +163,10 @@ export default function WorkoutPreview({ routineId, onStart }: WorkoutPreviewPro
 
                   <div className="flex items-center gap-3 text-xs font-mono text-stone-600 pl-4">
                     <span>
-                      {item.targetSets} sets × {item.targetReps} reps
+                      {item.targetSets} sets ×{" "}
+                      {isTimedExercise(item) || isTimedExercise(item.exercise)
+                        ? `${item.targetDurationSeconds ?? item.exercise?.targetDurationSeconds ?? 30}s`
+                        : `${item.targetReps} reps`}
                     </span>
                     <span className="text-stone-300">•</span>
                     <span>Rest: {item.restSeconds}s</span>

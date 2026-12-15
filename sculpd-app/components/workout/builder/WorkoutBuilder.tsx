@@ -61,23 +61,32 @@ export default function WorkoutBuilder({ routineId }: WorkoutBuilderProps) {
           setResolvedRoutineId(data.id);
           setName(data.name || "");
           setDescription(data.description || "");
-          const mapped: ConfiguredExerciseItem[] = (data.exercises || []).map((item) => ({
-            id: item.id,
-            exerciseId: item.exerciseId,
-            name: item.exercise?.name || "Exercise",
-            category: item.exercise?.category,
-            equipment: item.exercise?.equipment,
-            loadType:
-              item.loadType ||
-              item.exercise?.loadType ||
-              (item.exercise?.equipment?.toLowerCase() === "bodyweight"
-                ? "bodyweight"
-                : "weighted"),
-            targetSets: item.targetSets,
-            targetReps: item.targetReps,
-            restSeconds: item.restSeconds,
-            notes: item.notes || "",
-          }));
+          const mapped: ConfiguredExerciseItem[] = (data.exercises || []).map((item) => {
+            const trackingMode = item.trackingMode || item.exercise?.trackingMode || "reps";
+            const targetDurationSeconds =
+              trackingMode === "time"
+                ? item.targetDurationSeconds ?? item.exercise?.targetDurationSeconds ?? 30
+                : undefined;
+            return {
+              id: item.id,
+              exerciseId: item.exerciseId,
+              name: item.exercise?.name || "Exercise",
+              category: item.exercise?.category,
+              equipment: item.exercise?.equipment,
+              loadType:
+                item.loadType ||
+                item.exercise?.loadType ||
+                (item.exercise?.equipment?.toLowerCase() === "bodyweight"
+                  ? "bodyweight"
+                  : "weighted"),
+              trackingMode,
+              targetDurationSeconds,
+              targetSets: item.targetSets,
+              targetReps: item.targetReps,
+              restSeconds: item.restSeconds,
+              notes: item.notes || "",
+            };
+          });
           setExercises(mapped);
         }
       } catch (err: any) {
@@ -97,14 +106,18 @@ export default function WorkoutBuilder({ routineId }: WorkoutBuilderProps) {
     const isBW =
       exercise.loadType === "bodyweight" ||
       exercise.equipment?.toLowerCase() === "bodyweight";
+    const isTimed = exercise.trackingMode === "time";
+    const defaultDuration = exercise.targetDurationSeconds ?? 30;
     const newItem: ConfiguredExerciseItem = {
       exerciseId: exercise.id,
       name: exercise.name,
       category: exercise.category,
       equipment: exercise.equipment,
       loadType: isBW ? "bodyweight" : "weighted",
+      trackingMode: isTimed ? "time" : "reps",
+      ...(isTimed ? { targetDurationSeconds: defaultDuration } : {}),
       targetSets: 3,
-      targetReps: "8-10",
+      targetReps: isTimed ? `${defaultDuration}s` : "8-10",
       restSeconds: 90,
       notes: "",
     };
@@ -174,6 +187,9 @@ export default function WorkoutBuilder({ routineId }: WorkoutBuilderProps) {
         targetReps: item.targetReps,
         restSeconds: item.restSeconds,
         loadType: item.loadType,
+        trackingMode: item.trackingMode,
+        targetDurationSeconds:
+          item.trackingMode === "time" ? item.targetDurationSeconds ?? 30 : undefined,
         notes: item.notes,
       }));
 

@@ -31,7 +31,7 @@ export async function GET(request: Request) {
       hasMongoUri: Boolean(process.env.MONGODB_URI),
       hasQStash: Boolean(process.env.QSTASH_TOKEN),
       hasVapidKeys: Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY),
-      appVersion: "2.0.0-dev",
+      appVersion: "2.1.2-dev",
       serverTime: new Date().toISOString(),
     },
   });

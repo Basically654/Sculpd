@@ -2,7 +2,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Exercise } from "@/types/models";
+import { Exercise, ExerciseTrackingMode } from "@/types/models";
 import {
   getExercises,
   searchExercises,
@@ -36,6 +36,8 @@ export default function ExercisePickerModal({
   const [customCategory, setCustomCategory] = useState("Chest");
   const [customEquipment, setCustomEquipment] = useState("Barbell");
   const [customLoadType, setCustomLoadType] = useState<"weighted" | "bodyweight">("weighted");
+  const [customTrackingMode, setCustomTrackingMode] = useState<ExerciseTrackingMode>("reps");
+  const [customDurationSeconds, setCustomDurationSeconds] = useState<string>("45");
   const [customDescription, setCustomDescription] = useState("");
   const [isCreatingCustom, setIsCreatingCustom] = useState(false);
   const [customError, setCustomError] = useState<string | null>(null);
@@ -77,17 +79,28 @@ export default function ExercisePickerModal({
     try {
       setIsCreatingCustom(true);
       setCustomError(null);
+      const parsedDuration = parseInt(customDurationSeconds, 10);
+      if (customTrackingMode === "time" && (isNaN(parsedDuration) || parsedDuration < 1)) {
+        setCustomError("Duration must be a whole number of at least 1 second.");
+        setIsCreatingCustom(false);
+        return;
+      }
+
       const created = await createCustomExercise(userId, {
         name: customName.trim(),
         category: customCategory,
         equipment: customEquipment,
         loadType: customLoadType,
+        trackingMode: customTrackingMode,
+        ...(customTrackingMode === "time" ? { targetDurationSeconds: parsedDuration } : {}),
         description: customDescription.trim() || undefined,
       });
 
       onSelectExercise(created);
       setShowCustomForm(false);
       setCustomName("");
+      setCustomTrackingMode("reps");
+      setCustomDurationSeconds("45");
       setCustomDescription("");
       onClose();
     } catch (err: any) {
@@ -239,7 +252,36 @@ export default function ExercisePickerModal({
                   <option value="weighted">Weighted</option>
                   <option value="bodyweight">Bodyweight (BW)</option>
                 </select>
+
+                <select
+                  value={customTrackingMode}
+                  onChange={(e) =>
+                    setCustomTrackingMode(e.target.value as ExerciseTrackingMode)
+                  }
+                  className="h-8 bg-white border border-stone-200 rounded-lg px-2 text-xs text-zinc-800"
+                >
+                  <option value="reps">Rep-Based</option>
+                  <option value="time">Timed (Seconds)</option>
+                </select>
               </div>
+
+              {customTrackingMode === "time" && (
+                <div className="flex items-center gap-2">
+                  <label className="text-[11px] font-mono text-zinc-600 shrink-0">
+                    Target Hold (sec):
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    value={customDurationSeconds}
+                    onChange={(e) => setCustomDurationSeconds(e.target.value)}
+                    placeholder="e.g. 30"
+                    className="w-24 h-8 bg-white border border-stone-200 rounded-lg px-2 text-center text-xs font-mono font-bold text-zinc-900 focus:outline-none focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
+                  />
+                </div>
+              )}
 
               <div>
                 <input
@@ -335,6 +377,11 @@ export default function ExercisePickerModal({
                     {(ex.loadType === "bodyweight" || ex.equipment?.toLowerCase() === "bodyweight") && (
                       <span className="text-[9px] font-mono bg-zinc-200 text-zinc-800 px-1 rounded font-bold">
                         BW
+                      </span>
+                    )}
+                    {ex.trackingMode === "time" && (
+                      <span className="text-[9px] font-mono bg-amber-100 text-amber-900 px-1 rounded font-bold border border-amber-200">
+                        Timed{ex.targetDurationSeconds ? ` • ${ex.targetDurationSeconds}s` : ""}
                       </span>
                     )}
                   </div>

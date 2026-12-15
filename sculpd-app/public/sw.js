@@ -1,7 +1,7 @@
 // public/sw.js
 // Sculp'd Gym-Floor PWA Service Worker (Web Push & Rest Timer)
 
-const CACHE_VERSION = "sculpd-v2";
+const CACHE_VERSION = "sculpd-v2.1.2";
 
 self.addEventListener("install", () => {
   self.skipWaiting();

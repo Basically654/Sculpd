@@ -193,7 +193,7 @@ export function DevProvider({ children }: { children: React.ReactNode }) {
       }
 
       setStats({
-        appVersion: "2.0.0-dev",
+        appVersion: "2.1.2-dev",
         environment: process.env.NODE_ENV || "development",
         indexedDbAvailable: idbOk,
         recordCounts: counts,

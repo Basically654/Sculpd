@@ -2,6 +2,55 @@
 import { Exercise, RoutineExerciseConfig, WorkoutSessionExerciseSnapshot, WorkoutSet } from "@/types/models";
 
 /**
+ * Determines whether an exercise tracks hold/work duration in seconds rather than reps.
+ */
+export function isTimedExercise(
+  exercise?:
+    | Exercise
+    | RoutineExerciseConfig
+    | WorkoutSessionExerciseSnapshot
+    | { trackingMode?: string; isTimed?: boolean; targetDurationSeconds?: number }
+    | null
+): boolean {
+  if (!exercise) return false;
+  if ("trackingMode" in exercise && exercise.trackingMode === "time") return true;
+  if ("isTimed" in exercise && exercise.isTimed === true) return true;
+  return false;
+}
+
+/**
+ * Normalizes a rest duration in whole seconds. Allows 0 or any positive integer (no artificial minimum).
+ */
+export function normalizeRestSeconds(value: unknown, fallback = 90): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.max(0, Math.round(value));
+  }
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) {
+      return Math.max(0, Math.round(parsed));
+    }
+  }
+  return fallback;
+}
+
+/**
+ * Normalizes a timed set duration in whole seconds. Allows any positive integer >= 1 (no artificial minimum).
+ */
+export function normalizeDurationSeconds(value: unknown, fallback = 30): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.max(1, Math.round(value));
+  }
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) {
+      return Math.max(1, Math.round(parsed));
+    }
+  }
+  return fallback;
+}
+
+/**
  * Determines whether an exercise is a bodyweight movement based on its loadType or equipment.
  */
 export function isBodyweightExercise(
@@ -83,12 +132,13 @@ export function formatSetLoad(
 }
 
 /**
- * Formats a completed set summary, e.g. "BW + 15 lbs × 8" or "185 lbs × 5".
+ * Formats a completed set summary, e.g. "BW + 15 lbs × 8", "185 lbs × 5", or "BW × 45s".
  */
 export function formatSetSummary(
   set?: {
     weight?: number;
     reps?: number;
+    durationSeconds?: number | null;
     bodyweight?: number | null;
     addedWeight?: number | null;
   } | null,
@@ -96,6 +146,9 @@ export function formatSetSummary(
 ): string {
   if (!set) return "";
   const loadStr = formatSetLoad(set, isBodyweight);
+  if (typeof set.durationSeconds === "number" && set.durationSeconds > 0) {
+    return `${loadStr} × ${set.durationSeconds}s`;
+  }
   const repsStr = typeof set.reps === "number" ? set.reps : 0;
   return `${loadStr} × ${repsStr}`;
 }

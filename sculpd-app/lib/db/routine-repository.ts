@@ -7,10 +7,12 @@ import {
   RoutineWithExercises,
   SyncQueueItem,
   ExerciseLoadType,
+  ExerciseTrackingMode,
 } from "@/types/models";
 import { getExerciseById, seedExerciseCatalog } from "./exercise-repository";
 import { generateUUID } from "@/lib/crypto/uuid";
 import { resilientTransaction } from "./transaction";
+import { normalizeRestSeconds, normalizeDurationSeconds } from "@/lib/load/load-utils";
 
 /**
  * Ensures a valid userId is provided before executing queries.
@@ -411,6 +413,8 @@ export async function createRoutine(
       targetReps: string;
       restSeconds?: number;
       loadType?: ExerciseLoadType;
+      trackingMode?: ExerciseTrackingMode;
+      targetDurationSeconds?: number;
       notes?: string;
     }>;
   }
@@ -436,20 +440,31 @@ export async function createRoutine(
     updatedAt: now,
   };
 
-  const configs: RoutineExerciseConfig[] = (input.exercises || []).map((item, index) => ({
-    id: generateUUID(),
-    routineId: routine.id,
-    exerciseId: item.exerciseId,
-    displayOrder: index + 1,
-    targetSets: Number(item.targetSets) || 3,
-    targetReps: String(item.targetReps || "8-10").trim(),
-    restSeconds: Number(item.restSeconds) || 90,
-    loadType: item.loadType,
-    notes: item.notes?.trim() || undefined,
-    userId,
-    createdAt: now,
-    updatedAt: now,
-  }));
+  const configs: RoutineExerciseConfig[] = (input.exercises || []).map((item, index) => {
+    const trackingMode = item.trackingMode;
+    const targetDurationSeconds =
+      trackingMode === "time"
+        ? normalizeDurationSeconds(item.targetDurationSeconds, 30)
+        : undefined;
+    return {
+      id: generateUUID(),
+      routineId: routine.id,
+      exerciseId: item.exerciseId,
+      displayOrder: index + 1,
+      targetSets: Math.max(1, Number(item.targetSets) || 3),
+      targetReps: String(
+        item.targetReps || (targetDurationSeconds ? `${targetDurationSeconds}s` : "8-10")
+      ).trim(),
+      restSeconds: normalizeRestSeconds(item.restSeconds, 90),
+      loadType: item.loadType,
+      ...(trackingMode ? { trackingMode } : {}),
+      ...(targetDurationSeconds !== undefined ? { targetDurationSeconds } : {}),
+      notes: item.notes?.trim() || undefined,
+      userId,
+      createdAt: now,
+      updatedAt: now,
+    };
+  });
 
   const routineSyncItem: SyncQueueItem = {
     id: generateUUID(),
@@ -516,6 +531,8 @@ export async function updateRoutine(
       targetReps: string;
       restSeconds?: number;
       loadType?: ExerciseLoadType;
+      trackingMode?: ExerciseTrackingMode;
+      targetDurationSeconds?: number;
       notes?: string;
     }>;
   }
@@ -570,20 +587,31 @@ export async function updateRoutine(
     attempts: 0,
   }));
 
-  const newConfigs: RoutineExerciseConfig[] = (input.exercises || []).map((item, index) => ({
-    id: item.id || generateUUID(),
-    routineId: canonicalRoutineId,
-    exerciseId: item.exerciseId,
-    displayOrder: index + 1,
-    targetSets: Number(item.targetSets) || 3,
-    targetReps: String(item.targetReps || "8-10").trim(),
-    restSeconds: Number(item.restSeconds) || 90,
-    loadType: item.loadType,
-    notes: item.notes?.trim() || undefined,
-    userId,
-    createdAt: now,
-    updatedAt: now,
-  }));
+  const newConfigs: RoutineExerciseConfig[] = (input.exercises || []).map((item, index) => {
+    const trackingMode = item.trackingMode;
+    const targetDurationSeconds =
+      trackingMode === "time"
+        ? normalizeDurationSeconds(item.targetDurationSeconds, 30)
+        : undefined;
+    return {
+      id: item.id || generateUUID(),
+      routineId: canonicalRoutineId,
+      exerciseId: item.exerciseId,
+      displayOrder: index + 1,
+      targetSets: Math.max(1, Number(item.targetSets) || 3),
+      targetReps: String(
+        item.targetReps || (targetDurationSeconds ? `${targetDurationSeconds}s` : "8-10")
+      ).trim(),
+      restSeconds: normalizeRestSeconds(item.restSeconds, 90),
+      loadType: item.loadType,
+      ...(trackingMode ? { trackingMode } : {}),
+      ...(targetDurationSeconds !== undefined ? { targetDurationSeconds } : {}),
+      notes: item.notes?.trim() || undefined,
+      userId,
+      createdAt: now,
+      updatedAt: now,
+    };
+  });
 
   const addSyncItems: SyncQueueItem[] = newConfigs.map((cfg) => ({
     id: generateUUID(),

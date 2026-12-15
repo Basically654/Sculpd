@@ -16,7 +16,7 @@ import { ensureDbOpen } from "./transaction";
 
 export const BACKUP_FORMAT_IDENTIFIER = "sculpd-backup";
 export const BACKUP_FORMAT_VERSION = 1;
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "2.1.2";
 export const LAST_EXPORT_STORAGE_KEY = "sculpd_last_backup_export_time";
 export const DEFAULT_RESTORE_PIN = "0000";
 

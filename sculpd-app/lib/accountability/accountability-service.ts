@@ -9,7 +9,7 @@ import {
 } from "@/types/models";
 import { generateUUID } from "@/lib/crypto/uuid";
 import { getLocalDateKey } from "@/lib/calendar/calendar-service";
-import { ensureDbOpen } from "@/lib/db/transaction";
+import { ensureDbOpen, resilientTransaction } from "@/lib/db/transaction";
 import { getUserRoutines } from "@/lib/db/routine-repository";
 
 export const FREE_SKIPS_PER_MONTH = 3;
@@ -380,6 +380,60 @@ export async function recordFitnessAlternative(
   });
 
   return record;
+}
+
+/**
+ * Permanently deletes / tombstones a logged fitness alternative for a user
+ * and queues a delete tombstone in syncQueue for MongoDB replication.
+ * Does not affect historical completed workout snapshots.
+ */
+export async function deleteFitnessAlternative(
+  userId: string,
+  alternativeId: string
+): Promise<boolean> {
+  assertUserId(userId);
+  await ensureDbOpen();
+
+  const existing = await db.fitnessAlternatives.get(alternativeId);
+  if (!existing || existing.userId !== userId || existing.isDeleted) {
+    return false;
+  }
+
+  const nowIso = new Date().toISOString();
+  const tombstoned: FitnessAlternative = {
+    ...existing,
+    isDeleted: true,
+    updatedAt: nowIso,
+  };
+
+  const syncItem = {
+    id: generateUUID(),
+    userId,
+    operation: "delete" as const,
+    collection: "fitness_alternatives" as const,
+    entityId: existing.id,
+    payload: { id: existing.id, isDeleted: true },
+    timestamp: Date.now(),
+    status: "pending" as const,
+    attempts: 0,
+  };
+
+  await resilientTransaction(
+    "deleteFitnessAlternative",
+    [db.fitnessAlternatives, db.syncQueue],
+    async () => {
+      await Promise.all([
+        db.fitnessAlternatives.put(tombstoned),
+        db.syncQueue.put(syncItem),
+      ]);
+    },
+    async () => {
+      await db.fitnessAlternatives.put(tombstoned);
+      await db.syncQueue.put(syncItem);
+    }
+  );
+
+  return true;
 }
 
 /**

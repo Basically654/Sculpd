@@ -1,7 +1,8 @@
 import { db } from "./index";
-import { Exercise, SyncQueueItem, ExerciseLoadType } from "@/types/models";
+import { Exercise, SyncQueueItem, ExerciseLoadType, ExerciseTrackingMode } from "@/types/models";
 import { generateUUID } from "@/lib/crypto/uuid";
 import { resilientTransaction, ensureDbOpen } from "./transaction";
+import { normalizeDurationSeconds } from "@/lib/load/load-utils";
 
 /**
  * Standard starter catalog of exercises across primary muscle groups.
@@ -74,7 +75,7 @@ export const STANDARD_EXERCISES: Omit<Exercise, "createdAt" | "updatedAt">[] = [
   // --- Core ---
   { id: "std_ex_hanging_knee_raise", name: "Hanging Knee Raise", category: "Core", equipment: "Bodyweight", loadType: "bodyweight", userId: null },
   { id: "std_ex_hanging_leg_raise", name: "Hanging Leg Raise", category: "Core", equipment: "Bodyweight", loadType: "bodyweight", userId: null },
-  { id: "std_ex_plank", name: "Forearm Plank Hold", category: "Core", equipment: "Bodyweight", loadType: "bodyweight", userId: null },
+  { id: "std_ex_plank", name: "Forearm Plank Hold", category: "Core", equipment: "Bodyweight", loadType: "bodyweight", trackingMode: "time", targetDurationSeconds: 60, userId: null },
   { id: "std_ex_cable_woodchop", name: "Cable Woodchopper", category: "Core", equipment: "Cable", loadType: "weighted", userId: null },
   { id: "std_ex_cable_crunch", name: "Cable Kneeling Crunch", category: "Core", equipment: "Cable", loadType: "weighted", userId: null },
   { id: "std_ex_ab_wheel", name: "Ab Wheel Rollout", category: "Core", equipment: "Bodyweight", loadType: "bodyweight", userId: null },
@@ -285,6 +286,8 @@ export async function createCustomExercise(
     category?: string;
     equipment?: string;
     loadType?: ExerciseLoadType;
+    trackingMode?: ExerciseTrackingMode;
+    targetDurationSeconds?: number;
     description?: string;
     coachingCue?: string;
   }
@@ -300,6 +303,11 @@ export async function createCustomExercise(
   const cue = data.coachingCue?.trim() || data.description?.trim() || undefined;
   const inferredLoadType: ExerciseLoadType =
     data.loadType || (data.equipment?.toLowerCase() === "bodyweight" ? "bodyweight" : "weighted");
+  const trackingMode: ExerciseTrackingMode = data.trackingMode === "time" ? "time" : "reps";
+  const targetDurationSeconds =
+    trackingMode === "time"
+      ? normalizeDurationSeconds(data.targetDurationSeconds, 30)
+      : undefined;
 
   const newExercise: Exercise = {
     id: generateUUID(),
@@ -308,6 +316,8 @@ export async function createCustomExercise(
     category: data.category?.trim() || undefined,
     equipment: data.equipment?.trim() || undefined,
     loadType: inferredLoadType,
+    trackingMode,
+    ...(targetDurationSeconds !== undefined ? { targetDurationSeconds } : {}),
     coachingCue: cue,
     createdAt: now,
     updatedAt: now,

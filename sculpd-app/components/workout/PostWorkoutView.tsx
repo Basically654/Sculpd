@@ -43,9 +43,25 @@ export default function PostWorkoutView({
   const exerciseSummaries = exercises.map((ex) => {
     const exSets = sets.filter((s) => s.exerciseId === ex.id);
     const isBW = isBodyweightExercise(ex);
+    const hasTimedSets = exSets.some(
+      (s) => typeof s.durationSeconds === "number" && s.durationSeconds > 0
+    );
     let maxFormatted: string | null = null;
     if (exSets.length > 0) {
-      if (isBW) {
+      if (hasTimedSets) {
+        const bestTimed = [...exSets].sort(
+          (a, b) => (b.durationSeconds || 0) - (a.durationSeconds || 0)
+        )[0];
+        const dur = bestTimed.durationSeconds || 0;
+        const loadAmt =
+          typeof bestTimed.addedWeight === "number"
+            ? bestTimed.addedWeight
+            : bestTimed.weight;
+        maxFormatted =
+          loadAmt > 0
+            ? `${formatSetLoad(bestTimed, isBW)} × ${dur}s`
+            : `${dur}s`;
+      } else if (isBW) {
         const maxSet = [...exSets].sort((a, b) => getEffectiveLoad(b) - getEffectiveLoad(a))[0];
         maxFormatted = formatSetLoad(maxSet, true);
       } else {
@@ -58,6 +74,8 @@ export default function PostWorkoutView({
     return {
       exercise: ex,
       setsCount: exSets.length,
+      exSets,
+      hasTimedSets,
       maxFormatted,
     };
   });
@@ -153,7 +171,11 @@ export default function PostWorkoutView({
                     {pr.current?.displayText
                       ? pr.current.displayText
                       : `${pr.current?.weight} lbs`}{" "}
-                    × {pr.current?.reps}
+                    ×{" "}
+                    {typeof pr.current?.durationSeconds === "number" &&
+                    pr.current.durationSeconds > 0
+                      ? `${pr.current.durationSeconds}s`
+                      : pr.current?.reps}
                   </span>
                 </div>
               ))}
@@ -167,14 +189,19 @@ export default function PostWorkoutView({
             Completed Exercises
           </h3>
           <div className="space-y-1.5">
-            {exerciseSummaries.map(({ exercise, setsCount, maxFormatted }) => (
+            {exerciseSummaries.map(({ exercise, setsCount, exSets, hasTimedSets, maxFormatted }) => (
               <div
                 key={exercise.id}
                 className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white border border-stone-200 font-mono text-xs shadow-xs"
               >
                 <div>
                   <p className="text-zinc-900 font-bold uppercase">{exercise.name}</p>
-                  <p className="text-[10px] text-zinc-400">{setsCount} sets recorded</p>
+                  <p className="text-[10px] text-zinc-400">
+                    {setsCount} {setsCount === 1 ? "set" : "sets"} recorded
+                    {hasTimedSets && exSets.length > 0
+                      ? ` • ${exSets.map((s) => `${s.durationSeconds ?? 0}s`).join(", ")}`
+                      : ""}
+                  </p>
                 </div>
                 {maxFormatted && (
                   <span className="text-zinc-800 font-bold">
